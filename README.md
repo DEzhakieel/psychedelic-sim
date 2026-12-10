@@ -95,6 +95,35 @@ state map below:
 The mapping from group-level fMRI effects to the ten abstract controls is an
 interpretive analogy, not a fitted model.
 
+### Brain-data cross-check (`--brain`)
+
+`--brain` uses the extracted paper records directly (the repository contains
+the extracted dataset table and structured findings from the rsfMRI
+mega-analysis; no raw EEG/wave recordings are bundled). It maps each paper
+drug to the simulator profile that encodes its reported profile, then
+runs the information-flow analysis at each profile's own control vector.
+It checks two qualitative expectations from the paper:
+
+- `C` goes up (between-network coupling increases) for psilocybin, LSD,
+  DMT and mescaline; ayahuasca is the documented exception (`C` down).
+- The `C` ordering follows the paper's response ordering: DMT > LSD ≈
+  psilocybin > mescaline > ayahuasca (idiosyncratic).
+
+```bash
+py -3 simulate.py --brain
+```
+
+The per-drug output reports the paper metadata (datasets, connectomes,
+reported summary) together with the information metrics (mean MI, local
+MI, global MI, transfer entropy, entropy rate, dynamic flag) measured on
+the profile's own trajectory, plus the profile axes and the paper's core
+signature.
+
+Findings (seed 42): the direction and ordering checks pass for all five
+drugs. Four of the five profile trajectories are dynamic; the mescaline
+control vector settles quickly (all information metrics 0,
+`dynamic=no`), so its row is flagged as non-dynamic.
+
 ## State and parameters
 
 The cognitive state is the eight altered processes:
@@ -1308,6 +1337,7 @@ include all ten control axes.
 | `--P ... --N` | override individual target axes |
 | `--phenomenology` | print the state map and profile matrix, then exit |
 | `--literature` | print the paper's datasets and findings, then exit |
+| `--brain` | cross-check the paper's drug profiles against the simulator (information analysis at each profile), then exit |
 | `--sysid` | identify the one-step map from simulated transitions, print the fit, then exit |
 | `--map` | run the `(E, C)` regime map on both true and identified dynamics |
 | `--map-grid` | grid points per map axis, default 5 |
@@ -1386,6 +1416,7 @@ src/psychedelic_sim/
   coupling.py     # 8x10 parameter -> process bias map
   params.py       # ten axes, target parameter dataclass
   profiles.py     # dose, phenomenology, and drug profiles
+  brain.py        # cross-check of the paper's drug profiles against the simulator
   literature.py   # paper metadata, Table 1, findings, citation
   sysid.py        # transition collection, polynomial map, ridge identification
   regime_map.py   # Φ(C, E) phase diagram on true and identified dynamics

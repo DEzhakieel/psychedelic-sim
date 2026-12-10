@@ -6,6 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from .brain import format_brain, run_brain
 from .bifurcation import (
     OBSERVABLES,
     BifurcationConfig,
@@ -177,6 +178,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--literature",
         action="store_true",
         help="print the source paper's dataset and findings summary, then exit",
+    )
+    parser.add_argument(
+        "--brain",
+        action="store_true",
+        help=(
+            "cross-check the paper's drug profiles against the simulator "
+            "(information analysis at each profile), then exit"
+        ),
     )
     parser.add_argument(
         "--phenomenology",
@@ -1009,6 +1018,7 @@ def main(argv: list[str] | None = None) -> int:
 
     quick_modes = {
         "--literature": args.literature,
+        "--brain": args.brain,
         "--phenomenology": args.phenomenology,
         "--sysid": args.sysid,
         "--map": args.map,
@@ -1026,6 +1036,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.literature:
         print(format_literature())
+        return 0
+
+    if args.brain:
+        print(format_brain(run_brain()))
         return 0
 
     if args.phenomenology:

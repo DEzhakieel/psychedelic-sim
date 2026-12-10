@@ -1,6 +1,13 @@
 """A continuous-time dynamical-systems model of an artificial psychedelic state."""
 
 from .attractors import AttractorAnalysis, analyze_attractors
+from .brain import (
+    BrainDrugResult,
+    BrainResult,
+    PAPER_TO_PROFILE,
+    format_brain,
+    run_brain,
+)
 from .bifurcation import (
     OBSERVABLES,
     BifurcationConfig,
@@ -103,6 +110,8 @@ __all__ = [
     "BifurcationConfig",
     "BifurcationResult",
     "BifurcationSlice",
+    "BrainDrugResult",
+    "BrainResult",
     "CausalConfig",
     "CausalResult",
     "CognitiveDynamics",
@@ -125,6 +134,7 @@ __all__ = [
     "PAPER_CITATION",
     "PAPER_DOI",
     "PAPER_SHORT",
+    "PAPER_TO_PROFILE",
     "PARAMETER_NAMES",
     "PHENOMENOLOGY",
     "PHENOMENOLOGY_PROFILES",
@@ -150,6 +160,7 @@ __all__ = [
     "differentiation",
     "fit_koopman",
     "format_bifurcation",
+    "format_brain",
     "format_causal",
     "format_information",
     "format_koopman",
@@ -171,6 +182,7 @@ __all__ = [
     "plot_mechanism",
     "plot_recovery",
     "run_bifurcation",
+    "run_brain",
     "run_causal",
     "run_experiment",
     "run_information",
@@ -182,4 +194,4 @@ __all__ = [
     "trajectory_novelty",
 ]
 
-__version__ = "0.10.0"
+__version__ = "0.11.0"
