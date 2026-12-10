@@ -1,0 +1,689 @@
+# Artificial Psychedelic State — Dynamical Systems Experiment
+
+A small continuous-time dynamical system used as an abstract model of an
+"artificial psychedelic state." The point is not to model pharmacology or
+neuroscience. The point is to study a cognitive state trajectory
+
+\[
+x(t)\in\mathbb{R}^8
+\]
+
+under a slowly changing vector of ten latent control axes
+
+\[
+\Theta=(P,E,R,C,A,S,G,M,T,N)
+\]
+
+and to look for phase transitions between stable, multistable, and chaotic
+regimes.
+
+This is not an LLM. There is no tokenizer, no training loop, and no external
+API. It is a hand-configured nonlinear system plus numerical diagnostics. A
+separate system-identification layer fits the one-step transition map from
+simulated data; that layer is ridge regression, not neural-network training.
+
+## Empirical grounding
+
+The qualitative structure and the drug-named profiles are anchored in a
+mega-analysis of acute psychedelic effects on resting-state functional
+connectivity:
+
+> Girn, M., Doss, M. K., Roseman, L. et al. An international mega-analysis of
+> psychedelic drug effects on brain circuit function. *Nature Medicine* **32**,
+> 1543–1554 (2026). https://doi.org/10.1038/s41591-026-04287-9
+
+The extracted dataset table (11 datasets, 5 drugs, 3 continents, 5 countries,
+273 unique participants, 560 connectomes) and the structured findings live in
+`src/psychedelic_sim/data/`. The paper's 67 references are reproduced in
+[`docs/references.md`](docs/references.md). Print the extracted summary with:
+
+```bash
+py -3 simulate.py --literature
+```
+
+Core cross-drug signature reported by the paper:
+
+- **Between network:** increased coupling between transmodal association
+  networks (default, frontoparietal, limbic) and unimodal/heteromodal
+  sensorimotor networks (visual, somatomotor, dorsal attention), with
+  subnetwork specificity.
+- **Within network:** weak-to-moderate, selective reductions — not the
+  widespread "disintegration" reported by some single-site studies.
+- **Subcortical:** increased caudate/putamen coupling with sensorimotor
+  cortex; thalamic effects weak and inconsistent; cerebellar coupling altered.
+
+| Drug | Datasets | Connectomes | Reported profile |
+|---|---|---|---|
+| Psilocybin | 6 | 106 | close to the all-drug average; near-identical to LSD |
+| LSD | 4 | 119 | near-identical to psilocybin; prominent subcortical effects |
+| DMT | 1 | 16 | largest response; amplified all-drug pattern |
+| Mescaline | 1 | 31 | broadly similar but more selective/attenuated |
+| Ayahuasca | 1 | 9 | most idiosyncratic; reduced between-network FC without GSR |
+
+### From networks to control axes
+
+The paper directly motivates three directions: lower precision (`P`), lower
+recurrent feedback (`R`), and higher cross-module coupling (`C`). Ayahuasca is
+the exception to the coupling direction. The remaining axes encode the
+computational-phenomenology map and are not measured by the paper.
+
+| Control | Direction | Motivation |
+|---|---|---|
+| `P` prediction precision | ↓ | relaxed precision weighting / flattened hierarchy |
+| `R` recurrence | ↓ | selective within-network decoupling |
+| `C` cross-module coupling | ↑ | transmodal–unimodal integration; ayahuasca is the exception |
+| `E` exploration | ↑ | phenomenological |
+| `A` attention selectivity | ↓ or context-dependent | phenomenological |
+| `S` self-model stability | ↓ | phenomenological |
+| `G` grounding | ↓ | phenomenological |
+| `M` memory persistence | ↓ or context-dependent | phenomenological |
+| `T` temporal integration | ↓ or context-dependent | phenomenological |
+| `N` noise / perturbation | ↑ | phenomenological, off by default |
+
+Drug profiles combine the paper's qualitative ordering (DMT strongest;
+LSD ≈ psilocybin; mescaline intermediate; ayahuasca idiosyncratic) with the
+state map below:
+
+| Profile | P | E | R | C | A | S | G | M | T | N |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Psilocybin | 0.28 | 0.82 | 0.50 | 0.78 | 0.50 | 0.25 | 0.50 | 0.50 | 0.50 | 0.00 |
+| LSD | 0.28 | 0.80 | 0.75 | 0.82 | 0.50 | 0.50 | 0.50 | 0.50 | 0.50 | 0.00 |
+| DMT | 0.35 | 0.93 | 0.76 | 0.92 | 0.50 | 0.50 | 0.18 | 0.50 | 0.62 | 0.00 |
+| Mescaline | 0.55 | 0.50 | 0.50 | 0.62 | 0.66 | 0.50 | 0.80 | 0.50 | 0.50 | 0.00 |
+| Ayahuasca | 0.34 | 0.70 | 0.38 | 0.36 | 0.50 | 0.45 | 0.45 | 0.45 | 0.58 | 0.00 |
+
+The mapping from group-level fMRI effects to the ten abstract controls is an
+interpretive analogy, not a fitted model.
+
+## State and parameters
+
+The cognitive state is the eight altered processes:
+
+```text
+x = [S, PE, SM, AT, AF, RF, EN, GI]
+```
+
+| Symbol | Process |
+|---|---|
+| `S` | sensory precision weighting |
+| `PE` | prediction-error processing |
+| `SM` | self-model stability |
+| `AT` | attention |
+| `AF` | association formation |
+| `RF` | recurrent feedback |
+| `EN` | entropy / uncertainty |
+| `GI` | global integration |
+
+The ten latent controls are:
+
+| Axis | Low | High | Role in the vector field |
+|---|---|---|---|
+| `P` predictive precision | uncertain | rigid | damping `(0.5+P)(1.2-0.6M)` |
+| `E` exploration | exploit | explore | forcing `0.8+10(E-0.5)` |
+| `R` recurrence | feed-forward | recurrent | feedback gain `0.5(R-0.5)` |
+| `C` cross-module coupling | modular | globally coupled | diffusion gain `0.5(C-0.5)` and process bias |
+| `A` attention selectivity | diffuse | narrow | advection gain `0.8+0.4A` |
+| `S` self-model stability | fragmented | persistent | damps/excites the `SM` component |
+| `G` grounding | internally generated | sensory constrained | pulls transmodal processes toward the senses |
+| `M` memory persistence | transient | persistent | slows damping as `M` rises |
+| `T` temporal integration | fragmented | continuous | time scale `0.5+T` |
+| `N` noise / perturbation | deterministic | stochastic | additive `sqrt(dt)` noise |
+
+The neutral baseline is `P=E=R=C=A=S=G=M=T=0.5`, `N=0`.
+
+## Vector field
+
+The model is a Lorenz-96-inspired ring with parameter-dependent forcing,
+damping, recurrence, diffusion, self-model stabilization, sensory grounding,
+and a bias term from the parameter-to-process coupling map:
+
+\[
+\dot{x}_i =
+\frac{
+A_{\text{eff}}\,(x_{i+1}-x_{i-2})x_{i-1}
+-D_{\text{eff}}\,x_i
++R_{\text{eff}}\,(x_{i-1}-x_i)
++C_{\text{eff}}\,(x_{i+1}+x_{i-2}-2x_i)
++F_{\text{eff}}
++\beta_i(\Theta)
++\gamma_i(x,\Theta)
+}{T_{\text{eff}}}
+\]
+
+Indices are cyclic. `γ_i` collects the self-model and grounding terms. The
+noise axis enters after the deterministic step:
+
+\[
+x(t+\Delta t)=\operatorname{RK4}(x(t))+\;0.35\,N\,\sqrt{\Delta t}\,\xi,
+\qquad \xi\sim\mathcal{N}(0,1)
+\]
+
+when an RNG is supplied. The coefficients are resolved from `Theta`:
+
+```text
+A_eff = 0.8 + 0.4 * A
+D_eff = (0.5 + P) * (1.2 - 0.6 * M)
+F_eff = 0.8 + 10 * (E - 0.5)
+R_eff = 0.5 * (R - 0.5)
+C_eff = 0.5 * (C - 0.5)
+T_eff = 0.5 + T
+bias  = 0.25 * K @ (2 Theta - 1)
+self  = -0.8 * (S - 0.5) * x_SM        # on the SM component only
+ground= 0.6 * (G - 0.5) * (sensory - x_i)  # on transmodal components
+noise = 0.35 * N * sqrt(dt) * xi       # after each RK4 step, if RNG supplied
+```
+
+`E` drives the forcing and is the main bifurcation knob. `P`, `M`, `A`, `R`,
+`C`, `S`, `G`, and `T` reshape damping, advection, recurrence, diffusion,
+self-stability, grounding, and the time scale. `N` is an additive
+perturbation channel; it is inactive unless an RNG is passed to the integrator,
+so deterministic analyses keep `N=0`.
+
+`K` is the 8×10 process-by-axis coupling matrix in `coupling.py`. The `N`
+column is zero because noise enters the dynamics directly.
+
+## Computational-phenomenology map
+
+The named state profiles implement this map:
+
+| State | Axis perturbation | Expected qualitative regime |
+|---|---|---|
+| Baseline | none | stable attractors |
+| LSD-like | P↓, E↑, C↑, R↑ | hyper-associative |
+| Psilocybin-like | P↓, S↓, E↑, C↑* | attractor destabilization |
+| DMT-like | E↑, C↑, R↑, G↓ | rapidly reorganizing generative dynamics |
+| Mescaline-like | sensory gain ↑, C↑* | perceptual amplification |
+| Salvia-like | S↓, T↓ | self-model fragmentation |
+| Ketamine-like | C↓ between selected systems | dissociation |
+| MDMA-like | social weighting ↑, threat weighting ↓ | social-affective amplification |
+| Dream-like | G↓, E↑, M↓ | internally generated world |
+| Meditative-like | A↓, R↓, S↑ | reduced cognitive dynamics |
+| Mania-like | E↑, P↓, M↓ | runaway associative exploration |
+| OCD-like | R↑, M↑, E↓ | pathological attractor locking |
+| Flow-like | A↑, G↑, E↓ | highly stable task attractor |
+
+\* The added `C↑` for psilocybin and mescaline is the paper’s cross-drug
+between-network signature. Ayahuasca is the low-coupling exception.
+
+`ayahuasca` is an additional paper-specific profile with reduced cross-module
+coupling. Print the full map and every profile's control-space coordinates:
+
+```bash
+py -3 simulate.py --phenomenology
+```
+
+## The experiment
+
+The default run:
+
+1. Holds the baseline theta briefly.
+2. Ramps `theta` from baseline to the `intense` profile.
+3. Holds the peak long enough for chaotic exploration.
+4. Ramps back to a multistable settling region.
+5. Holds the settling region.
+
+At fixed theta checkpoints it:
+
+- starts many initial conditions,
+- integrates each to its endpoint,
+- clusters the endpoints to estimate the number of attracting states,
+- estimates the largest Lyapunov exponent,
+- classifies the regime as `stable`, `multistable`, or `chaotic`,
+- records transitions between regimes.
+
+After the return phase it compares the final state with a control trajectory
+that never went through the chaotic peak. If they settle into different
+attractor clusters, the run reports a **new attractor after chaos**.
+
+## System identification: estimate the state-space map
+
+Comparing individual trajectories answers a weak question: did this run look
+right? A stronger question is whether the control-dependent map itself can be
+recovered from data. Treat the simulator as a data-generating process:
+
+\[
+x_{t+1}=F(x_t,\Theta_t)+\epsilon_t
+\]
+
+and collect one-step transitions `(x_t, Theta_t) -> x_{t+1}` while resampling
+`Theta` every ten steps. The resampling matters: 200 trajectories with a fixed
+`Theta` give only 200 points in a ten-dimensional control space. Changing
+`Theta` inside each trajectory gives roughly ten times the control coverage.
+
+Fit the linear-in-parameters polynomial map
+
+\[
+\hat F(x,\Theta)=x+\Phi(x,\Theta)W
+\]
+
+where `Phi` contains all monomials up to degree three in the eight states, the
+ten controls, and the inverse time scale `1/(0.5+T)`. `W` is estimated by
+ridge regression. Fitting the increment `x_{t+1}-x_t` directly makes the
+near-identity part of the discrete map exact, which matters at
+`dt = 0.01`.
+
+The fit reports two different \(R^2\) values. Next-state \(R^2\) is dominated
+by the large static component of \(x\) and is therefore flattering. Increment
+\(R^2\) is the honest near-identity metric. A free-running rollout RMSE on
+held-out trajectories is a third check.
+
+```bash
+py -3 simulate.py --sysid
+```
+
+Default output (200 trajectories x 100 steps, `Theta` resampled every 10
+steps, degree 3, 16,000 train / 4,000 test transitions, seed 42):
+
+```text
+System identification
+==============================================================
+map degree        : 3
+features          : 1540
+train transitions : 16000
+test transitions  : 4000
+one-step RMSE     : 0.000688
+one-step R^2      : 0.999999
+increment R^2     : 0.999475
+rollout RMSE      : 0.009791
+```
+
+### Control-space regime map
+
+The identified map `F_hat` implements the same interface as the true dynamics,
+so it can be passed to the attractor and Lyapunov diagnostics. `--map` runs
+the same multi-start analysis on both maps over an `(E, C)` plane, holding the
+other eight axes at baseline:
+
+```bash
+py -3 simulate.py --map
+py -3 simulate.py --map --map-grid 7 --map-e-range 0.4 0.9 --map-c-range 0.4 0.9
+py -3 simulate.py --map --format json --out outputs/regime_map.json
+```
+
+Default 5x5 result (seed 42):
+
+```text
+True dynamics
+        C=0.45 C=0.55 C=0.65 C=0.75 C=0.85
+E=0.45     .       .       .       .       .
+E=0.55     M       M       M       M       M
+E=0.65     M       M       M       M       M
+E=0.75     #       #       M       M       M
+E=0.85     #       #       M       M       M
+
+Identified dynamics
+        C=0.45 C=0.55 C=0.65 C=0.75 C=0.85
+E=0.45     .       .       .       .       .
+E=0.55     M       M       M       M       M
+E=0.65     #       M       M       M       M
+E=0.75     #       #       M       M       M
+E=0.85     #       #       #       M       M
+
+Legend: . stable   M multistable   # chaotic
+Regime agreement : 23/25 (92%)
+```
+
+The two mismatches are false-positive chaos on the multistable/chaotic
+boundary. The stable region and the ordering
+stable -> multistable -> chaotic with increasing `E` are recovered; the
+identified map slightly over-extends chaos at high `E` and `C`. That is a
+property of the polynomial approximation, not a claim about the simulator.
+
+The default map takes roughly two minutes: it identifies the dynamics once,
+then runs the full attractor analysis at 25 grid points for both systems.
+
+The run also renders a heatmap of both grids (true vs. identified) and writes
+it next to the JSON export:
+
+```bash
+py -3 simulate.py --map --format json --out outputs/regime_map.json
+# -> outputs/regime_map.json   # structured regime-map payload
+# -> outputs/regime_map_42.png  # heatmap figure (true / identified dynamics)
+```
+
+The figure uses one color per regime (`.` stable, `M` multistable, `#` chaotic)
+with a legend, and is saved as a PNG for further analysis.
+
+Caveat: this is system identification on **simulated** transitions. It shows
+that the state-space organization is recoverable from the model's own
+transition data. It is not an empirical fit to the paper's fMRI data, and the
+polynomial is not a neural network.
+
+## Critical slowing down: perturbation recovery
+
+A regime map says *where* the attractors are. It does not say how quickly the
+system gets back to one after a kick. Near a bifurcation resilience is lost:
+the same kick takes longer to relax, so the recovery time
+
+\[
+\tau(\delta,\Theta)
+\]
+
+rises. That is critical slowing down, a classic early-warning signal.
+
+The `--recovery` mode makes this operational. At each value of a swept axis it
+
+1. settles the system onto an attractor,
+2. copies the settled state into a perturbed and an unperturbed **twin**,
+3. kicks the perturbed copy by `delta` along a random unit direction,
+4. integrates both copies in parallel and tracks their separation
+   \(d(t)=\lVert x_a(t)-x_b(t)\rVert\),
+5. reports the first time \(d(t)\le\text{tolerance}\cdot\delta\) as `tau`,
+   plus the exponential decay rate from a log-linear fit of \(d(t)\) and the
+   amplification ratio \(\max_t d(t)/\delta\).
+
+The twin comparison cancels drift of a not-yet-converged reference state, so
+the measured `tau` reflects the perturbation relaxation, not the settling
+transient.
+
+```bash
+py -3 simulate.py --recovery
+py -3 simulate.py --recovery --recovery-axis C --recovery-range 0.2 0.9 --recovery-grid 9
+py -3 simulate.py --recovery --recovery-perturb 0.05 --recovery-trials 6
+py -3 simulate.py --recovery --format json --out outputs/recovery.json
+```
+
+Default output (E from 0.40 to 0.60, 9 points, 4 kicks per point,
+`delta=0.1`, seed 42):
+
+```text
+Critical slowing down - perturbation recovery sweep
+==============================================================
+axis            : E
+perturbation    : 0.1
+tolerance       : 0.1
+settle steps    : 3000
+max steps       : 10000
+trials / point  : 4
+
+  E       tau(thr)  tau(e-fold)   decay/s  max|x|/d  recovered
+  0.400      2.835        1.237     0.809      1.00      4/4
+  0.425      2.510        1.090     0.917      1.00      4/4
+  0.450      3.285        1.371     0.729      1.00      4/4
+  0.475      6.340        2.231     0.448      1.00      4/4
+  0.500     46.430        3.224     0.310      1.00      3/4
+  0.525          -        6.751     0.148      1.00      0/4
+  0.550      6.235        2.685     0.372      1.04      2/4
+  0.575          -        8.075     0.124      1.29      0/4
+  0.600          -        3.264     0.306      1.31      0/4
+
+Longest recovery : tau=46.430 at E=0.500
+Slowing factor   : 18.50x (max/min recovery time)
+```
+
+The recovery time climbs from ~2.5 time units at `E=0.425` to ~46 at
+`E=0.500` (an 18.5x slowdown), then the system crosses the stability boundary:
+at `E=0.525` no trial relaxes within the 100-time-unit budget, and by
+`E=0.575`+ the kick grows instead of decaying (`max|x|/d > 1`). The e-fold
+times show the same rise toward the boundary. This is the textbook
+critical-slowing-down pattern.
+
+The sweep also writes a two-panel figure: recovery time against the swept axis
+(with the peak marked) over the fraction of trials that recovered. For the
+default `E` range the interesting structure is the stability boundary near
+`E ~ 0.50`: the settled fixed point there has an eigenvalue whose real part is
+close to zero (max Re λ ≈ −0.011), so recovery is dramatically slower than at
+`E = 0.40`, and beyond ~`0.52` the kick grows instead of decaying. Because the
+system is deterministic, the trend is a property of the vector field rather
+than of the RNG; changing `--seed` only changes the kick directions.
+
+Caveat: recovery time is measured on the abstract simulator, not on measured
+brain data. The warning-sign logic is the standard dynamical-systems one, but
+the numbers are model-relative.
+
+## Bifurcation diagram
+
+A regime map classifies the attractor landscape; a recovery sweep measures
+resilience. A bifurcation diagram shows how the *attractor state itself*
+changes with one control axis. Pick one axis \(\theta_i\) and one scalar
+observable \(y\), then sweep:
+
+\[
+y^*(\theta_i).
+\]
+
+At every axis value the system is settled from several initial conditions
+(branches) and then sampled over a window. Scattering (axis value, observable)
+gives the classical picture:
+
+- one point per value → stable fixed point,
+- repeated bands → periodic orbit,
+- a broad cloud → chaotic or strongly oscillating attractor,
+- separated levels → multistability.
+
+```bash
+py -3 simulate.py --bifurcation
+py -3 simulate.py --bifurcation --bifurcation-axis E --bifurcation-range 0.40 0.90
+py -3 simulate.py --bifurcation --bifurcation-observable SM --bifurcation-grid 60
+py -3 simulate.py --bifurcation --format json --out outputs/bifurcation.json
+```
+
+The observable can be one process (`S`, `PE`, `SM`, `AT`, `AF`, `RF`, `EN`,
+`GI`) or the aggregates `mean` and `norm`. The branches are integrated as a
+batch, so a 40-value, 4-branch sweep is cheap. The run prints a per-slice
+min / median / max / spread table and writes a scatter figure
+(`outputs/bifurcation_<axis>_<seed>.png`) with the median trace overlaid.
+
+Default output (C from 0.05 to 0.90, 40 values, observable `S`):
+
+```text
+Bifurcation diagram - attractor observable vs control axis
+==============================================================
+axis            : C
+observable      : S
+branches        : 4
+settle steps    : 4000
+samples         : 120 every 5 steps
+
+  C          y_min   y_median     y_max    spread
+  0.050     0.6806     1.1930    1.5704    0.8897
+  0.094    -0.5818     1.2093    1.3658    1.9476
+  0.159    -0.2134     0.2151    1.5334    1.7468
+  0.224     0.1272     1.1280    1.4517    1.3244
+  0.290     0.0846     0.4267    1.3302    1.2456
+  0.355     0.2483     0.8093    1.2943    1.0459
+  0.421     0.4512     0.9225    1.1973    0.7461
+  0.464     0.7211     0.8954    1.0234    0.3023
+  0.486     0.8399     0.8843    0.9346    0.0947
+  0.508     0.8760     0.8872    0.9026    0.0266
+  0.529     0.8855     0.8886    0.8931    0.0076
+  0.551     0.8882     0.8890    0.8902    0.0020
+  0.617     0.8903     0.8904    0.8904    0.0000
+  0.704     0.8935     0.8935    0.8935    0.0000
+  0.813     0.8995     0.8995    0.8995    0.0000
+  0.900     0.9056     0.9056    0.9056    0.0000
+
+Widest spread   : 1.9476 at C=0.094
+```
+
+Low `C` shows the interesting structure: the trace is a broad band (spread up
+to 1.95 at `C ≈ 0.09`) with separated levels, i.e. oscillatory or chaotic
+attractors plus multistability. The band narrows steadily and collapses at
+`C ≈ 0.49–0.53` (spread 0.095 → 0.008 → 0.002), after which the diagram is a
+single smooth fixed-point branch rising from `y* ≈ 0.889` to `0.906` at
+`C = 0.90`. That is the same stability boundary that shows up as slow recovery
+in the perturbation sweep; the bifurcation diagram shows *where* the attractor
+sits, the recovery sweep shows *how fast* it gets there. The figure
+`outputs/bifurcation_C_42.png` renders the scatter with the per-slice median
+drawn over it.
+
+Caveat: as with every mode here, this is the abstract simulator, not measured
+brain data.
+
+## Run
+
+```bash
+py -3 simulate.py
+```
+
+Or install the package:
+
+```bash
+py -3 -m pip install -e ".[dev]"
+psychedelic-sim
+```
+
+Example with a shorter, faster analysis:
+
+```bash
+py -3 simulate.py --duration 120 --checkpoints 6 --n-starts 10 \
+  --transient-steps 4000 --lyapunov-steps 1500
+```
+
+Run one of the named states:
+
+```bash
+py -3 simulate.py --profile dmt
+py -3 simulate.py --profile ocd --settle-alpha 0.3
+py -3 simulate.py --profile flow
+```
+
+Named states print their map perturbation and expected qualitative regime at
+the top of the summary.
+
+Add stochastic perturbation to a target profile:
+
+```bash
+py -3 simulate.py --profile lsd --N 0.15
+```
+
+Export the trajectory and phase landscape:
+
+```bash
+py -3 simulate.py --format csv --out outputs/experiment.csv
+py -3 simulate.py --format json --out outputs/experiment.json
+```
+
+CSV exports two files:
+
+```text
+experiment.csv          # t, theta_* control columns, and x_* state columns
+experiment_phases.csv   # fixed-theta phase landscape
+```
+
+JSON contains the summary, phase landscape, transitions, settling analysis,
+and the recorded trajectory.
+
+## Example output
+
+The default run currently produces the intended route:
+
+```text
+Phase landscape (fixed-theta analysis):
+  alpha      P       E       C      LLE       n   regime
+   0.00   0.500   0.500   0.500   -0.0334    1   stable
+   0.14   0.460   0.551   0.540   -0.0605   12   multistable
+   0.29   0.420   0.603   0.580   -0.0139   14   multistable
+   0.43   0.380   0.654   0.620   -0.0027   13   multistable
+   0.57   0.340   0.706   0.660   +0.0549   13   chaotic
+   0.71   0.300   0.757   0.700   +0.2173   15   chaotic
+   0.86   0.260   0.809   0.740   +0.1724   16   chaotic
+   1.00   0.220   0.860   0.780   +0.6288   16   chaotic
+
+Detected transitions:
+  stable -> multistable at alpha~0.07 (E~0.526, LLE -0.0334 -> -0.0605)
+  multistable -> chaotic at alpha~0.50 (E~0.680, LLE -0.0027 -> +0.0549)
+
+Final settling region:
+  P=0.374  E=0.662  R=0.464  C=0.626  A=0.388  S=0.410  G=0.432  M=0.410  T=0.590  N=0.000
+  regime       : multistable
+  attractors   : 11
+  LLE          : -0.0001
+  control basin: #7
+  final basin  : #10
+  passed through chaos: YES
+  new attractor after chaos: YES
+
+Empirical grounding: Girn et al., Nat. Med. 32, 1543-1554 (2026)
+  https://doi.org/10.1038/s41591-026-04287-9
+```
+
+The exact numbers depend on the seed and analysis settings. The summary table
+shows `P`, `E`, and `C` — the three axes most directly motivated by the paper —
+because `E` is the dominant forcing/bifurcation knob. CSV and JSON exports
+include all ten control axes.
+
+## Useful options
+
+| Option | Meaning |
+|---|---|
+| `--profile` | target profile, default `intense`; also `baseline`, `mild`, `moderate`, `lsd`, `psilocybin`, `dmt`, `mescaline`, `salvia`, `ketamine`, `mdma`, `dream`, `meditative`, `mania`, `ocd`, `flow`, `ayahuasca` |
+| `--start-profile` | starting profile, default `baseline` |
+| `--duration` | total dimensionless time |
+| `--dt` | RK4 integration step |
+| `--checkpoints` | fixed-theta samples along the baseline→target sweep |
+| `--n-starts` | initial conditions per attractor analysis |
+| `--transient-steps` | steps discarded before endpoint clustering |
+| `--lyapunov-steps` | tangent-space steps per Lyapunov probe |
+| `--lyapunov-starts` | number of probes for the largest Lyapunov exponent |
+| `--settle-alpha` | where to settle after the peak, as a fraction of the ramp |
+| `--P ... --N` | override individual target axes |
+| `--phenomenology` | print the state map and profile matrix, then exit |
+| `--literature` | print the paper's datasets and findings, then exit |
+| `--sysid` | identify the one-step map from simulated transitions, print the fit, then exit |
+| `--map` | run the `(E, C)` regime map on both true and identified dynamics |
+| `--map-grid` | grid points per map axis, default 5 |
+| `--map-e-range LOW HIGH` | exploration range for `--map`, default 0.45 0.85 |
+| `--map-c-range LOW HIGH` | coupling range for `--map`, default 0.45 0.85 |
+| `--sysid-degree` | polynomial degree for `--sysid` and `--map`, default 3 |
+| `--recovery` | measure perturbation recovery time along one axis (critical slowing down) |
+| `--recovery-axis NAME` | control axis swept by `--recovery`, default `E` |
+| `--recovery-range LOW HIGH` | axis range for `--recovery`, default 0.40 0.60 |
+| `--recovery-grid` | number of axis values for `--recovery`, default 9 |
+| `--recovery-perturb` | kick size `delta`, default 0.1 |
+| `--recovery-tolerance` | return threshold as a fraction of `delta`, default 0.1 |
+| `--recovery-settle` | settling steps before each kick, default 3000 |
+| `--recovery-max-steps` | step budget before declaring no recovery, default 10000 |
+| `--recovery-trials` | kicks per axis value, default 4 |
+| `--bifurcation` | sweep one axis and scatter the attractor state (bifurcation diagram) |
+| `--bifurcation-axis NAME` | control axis swept by `--bifurcation`, default `C` |
+| `--bifurcation-range LOW HIGH` | axis range for `--bifurcation`, default 0.05 0.90 |
+| `--bifurcation-grid` | number of axis values for `--bifurcation`, default 40 |
+| `--bifurcation-observable NAME` | process name or `mean`/`norm`, default `S` |
+| `--bifurcation-branches` | initial conditions per axis value, default 4 |
+| `--bifurcation-settle` | settling steps before sampling, default 4000 |
+| `--bifurcation-samples` | samples per branch, default 120 |
+| `--bifurcation-sample-every` | steps between samples, default 5 |
+
+## Tests
+
+```bash
+py -3 -m unittest discover -s tests -v
+```
+
+Or with pytest after installing the dev extra:
+
+```bash
+py -3 -m pytest
+```
+
+## Project layout
+
+```text
+src/psychedelic_sim/
+  dynamics.py     # continuous-time vector field, Jacobian, RK4, noise
+  schedule.py     # slow theta interpolation and round-trip schedule
+  attractors.py   # endpoint clustering and Lyapunov estimation
+  experiment.py   # sweep, phase classification, settling comparison
+  coupling.py     # 8x10 parameter -> process bias map
+  params.py       # ten axes, target parameter dataclass
+  profiles.py     # dose, phenomenology, and drug profiles
+  literature.py   # paper metadata, Table 1, findings, citation
+  sysid.py        # transition collection, polynomial map, ridge identification
+  regime_map.py   # (E, C) regime sweep on true and identified dynamics
+  recovery.py     # perturbation recovery time and critical slowing down
+  bifurcation.py  # one-axis attractor-state bifurcation diagrams
+  data/           # datasets.csv and findings.json extracted from the paper
+  reporting.py    # summary, CSV, JSON
+  cli.py          # command-line entrypoint
+docs/
+  references.md   # the paper's 67 references
+```
+
+## Disclaimer
+
+This is an artistic and computational metaphor. The drug-named profiles and
+parameter directions are inspired by the mega-analysis above, but the vector
+field is not fitted to measured brain data and does not model any real
+substance, medical condition, or clinical process. The parameters are knobs in
+a toy dynamical system, not measurements.

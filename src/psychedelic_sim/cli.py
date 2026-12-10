@@ -1,0 +1,616 @@
+"""Command-line interface for the dynamical-systems experiment."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from .bifurcation import (
+    OBSERVABLES,
+    BifurcationConfig,
+    format_bifurcation,
+    plot_bifurcation,
+    run_bifurcation,
+)
+from .experiment import ExperimentConfig, run_experiment
+from .literature import format_literature
+from .params import PARAMETER_NAMES
+from .profiles import PROFILES, format_phenomenology, get_profile
+from .recovery import (
+    RecoveryConfig,
+    format_recovery,
+    plot_recovery,
+    run_recovery,
+)
+from .regime_map import (
+    RegimeMapConfig,
+    format_regime_map,
+    plot_regime_map,
+    run_regime_map,
+)
+from .reporting import (
+    format_summary,
+    write_bifurcation_json,
+    write_csv,
+    write_json,
+    write_recovery_json,
+    write_regime_map_json,
+    write_summary,
+)
+from .sysid import SysIDConfig, identify_dynamics
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="psychedelic-sim",
+        description=(
+            "Sweep theta through a continuous-time cognitive dynamical system "
+            "and classify stable, multistable, and chaotic regimes."
+        ),
+    )
+    parser.add_argument(
+        "--profile",
+        choices=tuple(PROFILES),
+        default="intense",
+        help="target theta profile (default: intense)",
+    )
+    parser.add_argument(
+        "--start-profile",
+        choices=tuple(PROFILES),
+        default="baseline",
+        help="starting theta profile (default: baseline)",
+    )
+    parser.add_argument("--duration", type=float, default=240.0, help="time units")
+    parser.add_argument("--dt", type=float, default=0.01, help="integration step")
+    parser.add_argument("--seed", type=int, default=42, help="RNG seed")
+    parser.add_argument(
+        "--checkpoints",
+        type=int,
+        default=8,
+        help="fixed-theta checkpoints along the sweep",
+    )
+    parser.add_argument(
+        "--n-starts",
+        type=int,
+        default=16,
+        help="initial states per attractor analysis",
+    )
+    parser.add_argument(
+        "--transient-steps",
+        type=int,
+        default=6000,
+        help="steps discarded before clustering",
+    )
+    parser.add_argument(
+        "--lyapunov-steps",
+        type=int,
+        default=2500,
+        help="tangent-space steps for the Lyapunov estimate",
+    )
+    parser.add_argument(
+        "--lyapunov-starts",
+        type=int,
+        default=3,
+        help="number of probes for the largest Lyapunov exponent",
+    )
+    parser.add_argument(
+        "--cluster-tolerance",
+        type=float,
+        default=0.4,
+        help="endpoint clustering distance",
+    )
+    parser.add_argument(
+        "--chaos-threshold",
+        type=float,
+        default=0.02,
+        help="Lyapunov threshold for the chaotic label",
+    )
+    parser.add_argument(
+        "--settle-alpha",
+        type=float,
+        default=0.45,
+        help="where to settle after the peak, as a fraction of the baseline->target ramp",
+    )
+    parser.add_argument(
+        "--record-every",
+        type=int,
+        default=5,
+        help="record every N integration steps",
+    )
+    parser.add_argument(
+        "--bias-gain",
+        type=float,
+        default=0.25,
+        help="strength of the parameter->process bias",
+    )
+    for name in PARAMETER_NAMES:
+        parser.add_argument(
+            f"--{name}",
+            type=float,
+            default=None,
+            metavar="0..1",
+            help=f"override target {name}",
+        )
+    parser.add_argument(
+        "--format",
+        choices=("summary", "csv", "json"),
+        default="summary",
+        help="output format",
+    )
+    parser.add_argument("--out", type=Path, default=None, help="output path")
+    parser.add_argument("--quiet", action="store_true", help="suppress stdout summary")
+    parser.add_argument(
+        "--literature",
+        action="store_true",
+        help="print the source paper's dataset and findings summary, then exit",
+    )
+    parser.add_argument(
+        "--phenomenology",
+        action="store_true",
+        help="print the state map and control-axis profile values, then exit",
+    )
+    parser.add_argument(
+        "--sysid",
+        action="store_true",
+        help="identify the dynamics from simulated transitions, print the fit, then exit",
+    )
+    parser.add_argument(
+        "--map",
+        action="store_true",
+        help="run the (E, C) control-space regime map on true and identified dynamics",
+    )
+    parser.add_argument(
+        "--map-grid",
+        type=int,
+        default=5,
+        help="grid points per axis for --map (default: 5)",
+    )
+    parser.add_argument(
+        "--map-e-range",
+        type=float,
+        nargs=2,
+        default=(0.45, 0.85),
+        metavar=("LOW", "HIGH"),
+        help="exploration E range for --map (default: 0.45 0.85)",
+    )
+    parser.add_argument(
+        "--map-c-range",
+        type=float,
+        nargs=2,
+        default=(0.45, 0.85),
+        metavar=("LOW", "HIGH"),
+        help="coupling C range for --map (default: 0.45 0.85)",
+    )
+    parser.add_argument(
+        "--sysid-degree",
+        type=int,
+        default=3,
+        help="polynomial degree for --sysid and --map (default: 3)",
+    )
+    parser.add_argument(
+        "--recovery",
+        action="store_true",
+        help="measure perturbation recovery time along one axis (critical slowing down)",
+    )
+    parser.add_argument(
+        "--recovery-axis",
+        choices=PARAMETER_NAMES,
+        default="E",
+        help="control axis to sweep for --recovery (default: E)",
+    )
+    parser.add_argument(
+        "--recovery-range",
+        type=float,
+        nargs=2,
+        default=(0.40, 0.60),
+        metavar=("LOW", "HIGH"),
+        help="axis range for --recovery (default: 0.40 0.60)",
+    )
+    parser.add_argument(
+        "--recovery-grid",
+        type=int,
+        default=9,
+        help="number of axis values for --recovery (default: 9)",
+    )
+    parser.add_argument(
+        "--recovery-perturb",
+        type=float,
+        default=0.1,
+        help="perturbation size delta for --recovery (default: 0.1)",
+    )
+    parser.add_argument(
+        "--recovery-tolerance",
+        type=float,
+        default=0.1,
+        help="return threshold as a fraction of delta (default: 0.1)",
+    )
+    parser.add_argument(
+        "--recovery-settle",
+        type=int,
+        default=3000,
+        help="settling steps before each kick (default: 3000)",
+    )
+    parser.add_argument(
+        "--recovery-max-steps",
+        type=int,
+        default=10000,
+        help="integration budget before declaring no recovery (default: 10000)",
+    )
+    parser.add_argument(
+        "--recovery-trials",
+        type=int,
+        default=4,
+        help="perturbation trials per axis value (default: 4)",
+    )
+    parser.add_argument(
+        "--bifurcation",
+        action="store_true",
+        help="sweep one axis and scatter the attractor state (bifurcation diagram)",
+    )
+    parser.add_argument(
+        "--bifurcation-axis",
+        choices=PARAMETER_NAMES,
+        default="C",
+        help="control axis to sweep for --bifurcation (default: C)",
+    )
+    parser.add_argument(
+        "--bifurcation-range",
+        type=float,
+        nargs=2,
+        default=(0.05, 0.90),
+        metavar=("LOW", "HIGH"),
+        help="axis range for --bifurcation (default: 0.05 0.90)",
+    )
+    parser.add_argument(
+        "--bifurcation-grid",
+        type=int,
+        default=40,
+        help="number of axis values for --bifurcation (default: 40)",
+    )
+    parser.add_argument(
+        "--bifurcation-observable",
+        choices=OBSERVABLES,
+        default="S",
+        help="attractor observable for --bifurcation (default: S)",
+    )
+    parser.add_argument(
+        "--bifurcation-branches",
+        type=int,
+        default=4,
+        help="initial conditions tracked per axis value (default: 4)",
+    )
+    parser.add_argument(
+        "--bifurcation-settle",
+        type=int,
+        default=4000,
+        help="settling steps before sampling (default: 4000)",
+    )
+    parser.add_argument(
+        "--bifurcation-samples",
+        type=int,
+        default=120,
+        help="samples recorded per branch (default: 120)",
+    )
+    parser.add_argument(
+        "--bifurcation-sample-every",
+        type=int,
+        default=5,
+        help="steps between recorded samples (default: 5)",
+    )
+    return parser
+
+
+def _axis_values(low: float, high: float, count: int) -> tuple[float, ...]:
+    if not 0.0 <= float(low) <= float(high) <= 1.0:
+        raise ValueError("axis range must satisfy 0 <= low <= high <= 1")
+    if count < 1:
+        raise ValueError("grid size must be at least 1")
+    if count == 1:
+        return (float(low),)
+    step = (float(high) - float(low)) / (count - 1)
+    return tuple(float(low) + step * index for index in range(count))
+
+
+def _run_sysid(args: argparse.Namespace) -> int:
+    try:
+        result = identify_dynamics(
+            SysIDConfig(degree=args.sysid_degree, seed=args.seed)
+        )
+    except ValueError as exc:
+        raise SystemExit(f"error: {exc}") from exc
+    print(result.format())
+    return 0
+
+
+def _run_map(args: argparse.Namespace) -> int:
+    try:
+        e_values = _axis_values(
+            args.map_e_range[0], args.map_e_range[1], args.map_grid
+        )
+        c_values = _axis_values(
+            args.map_c_range[0], args.map_c_range[1], args.map_grid
+        )
+        config = RegimeMapConfig(
+            e_values=e_values,
+            c_values=c_values,
+            seed=args.seed,
+            sysid=SysIDConfig(degree=args.sysid_degree, seed=args.seed),
+        )
+    except ValueError as exc:
+        raise SystemExit(f"error: {exc}") from exc
+
+    if not args.quiet:
+        print(
+            f"Identifying dynamics ({config.sysid.n_trajectories} trajectories"
+            f" x {config.sysid.steps} steps) and sweeping"
+            f" {len(e_values)}x{len(c_values)} grid points...",
+            flush=True,
+        )
+
+    def progress(done: int, total: int, point) -> None:
+        if not args.quiet:
+            print(
+                f"  [{done:>3}/{total}] E={point.e:.2f} C={point.c:.2f}"
+                f"  true={point.true.regime:<11}"
+                f"  estimated={point.estimated.regime}",
+                flush=True,
+            )
+
+    result = run_regime_map(config, progress=progress)
+
+    if not args.quiet:
+        print()
+        print(format_regime_map(result))
+
+    output = args.out
+    if output is None and args.format == "json":
+        output = Path("outputs") / f"regime_map_{args.seed}.json"
+    if output is not None:
+        if args.format == "csv":
+            raise SystemExit("error: --map supports summary/json, not csv")
+        path = write_regime_map_json(result, output)
+        if not args.quiet:
+            print(f"\nWrote {path}")
+    figure_path = (
+        args.out.with_suffix(".png")
+        if args.out is not None
+        else Path("outputs") / f"regime_map_{args.seed}.png"
+    )
+    figure = plot_regime_map(result, figure_path)
+    if not args.quiet:
+        print(f"\nWrote {figure}")
+    return 0
+
+
+def _run_recovery(args: argparse.Namespace) -> int:
+    try:
+        low, high = args.recovery_range
+        config = RecoveryConfig(
+            axis=args.recovery_axis,
+            low=low,
+            high=high,
+            grid=args.recovery_grid,
+            dt=args.dt,
+            settle_steps=args.recovery_settle,
+            perturb=args.recovery_perturb,
+            tolerance=args.recovery_tolerance,
+            max_steps=args.recovery_max_steps,
+            n_trials=args.recovery_trials,
+            seed=args.seed,
+        )
+    except ValueError as exc:
+        raise SystemExit(f"error: {exc}") from exc
+
+    if not args.quiet:
+        print(
+            f"Sweeping {config.axis} from {config.low:g} to {config.high:g}"
+            f" ({config.grid} points, {config.n_trials} kicks each,"
+            f" delta={config.perturb:g})...",
+            flush=True,
+        )
+
+    def progress(done: int, total: int, point) -> None:
+        if not args.quiet:
+            tau = "-" if point.tau_median is None else f"{point.tau_median:.3f}"
+            print(
+                f"  [{done:>3}/{total}] {config.axis}={point.value:.3f}"
+                f"  tau={tau}  recovered={point.n_recovered}/{point.n_trials}"
+                f"  max|x|/d={point.max_ratio:.2f}",
+                flush=True,
+            )
+
+    result = run_recovery(config, progress=progress)
+
+    if not args.quiet:
+        print()
+        print(format_recovery(result))
+
+    output = args.out
+    if output is None and args.format == "json":
+        output = Path("outputs") / f"recovery_{config.axis}_{args.seed}.json"
+    if output is not None:
+        if args.format == "csv":
+            raise SystemExit("error: --recovery supports summary/json, not csv")
+        path = write_recovery_json(result, output)
+        if not args.quiet:
+            print(f"\nWrote {path}")
+    figure_path = (
+        args.out.with_suffix(".png")
+        if args.out is not None
+        else Path("outputs") / f"recovery_{config.axis}_{args.seed}.png"
+    )
+    figure = plot_recovery(result, figure_path)
+    if not args.quiet:
+        print(f"\nWrote {figure}")
+    return 0
+
+
+def _run_bifurcation(args: argparse.Namespace) -> int:
+    try:
+        low, high = args.bifurcation_range
+        config = BifurcationConfig(
+            axis=args.bifurcation_axis,
+            low=low,
+            high=high,
+            grid=args.bifurcation_grid,
+            observable=args.bifurcation_observable,
+            branches=args.bifurcation_branches,
+            dt=args.dt,
+            settle_steps=args.bifurcation_settle,
+            samples=args.bifurcation_samples,
+            sample_every=args.bifurcation_sample_every,
+            seed=args.seed,
+        )
+    except ValueError as exc:
+        raise SystemExit(f"error: {exc}") from exc
+
+    if not args.quiet:
+        print(
+            f"Sweeping {config.axis} from {config.low:g} to {config.high:g}"
+            f" ({config.grid} values, {config.branches} branches,"
+            f" observable={config.observable})...",
+            flush=True,
+        )
+
+    def progress(done: int, total: int, item) -> None:
+        if not args.quiet:
+            print(
+                f"  [{done:>3}/{total}] {config.axis}={item.value:.3f}"
+                f"  y=[{item.y_min:.3f}, {item.y_max:.3f}]"
+                f"  spread={item.spread:.3f}",
+                flush=True,
+            )
+
+    result = run_bifurcation(config, progress=progress)
+
+    if not args.quiet:
+        print()
+        print(format_bifurcation(result))
+
+    output = args.out
+    if output is None and args.format == "json":
+        output = Path("outputs") / f"bifurcation_{config.axis}_{args.seed}.json"
+    if output is not None:
+        if args.format == "csv":
+            raise SystemExit("error: --bifurcation supports summary/json, not csv")
+        path = write_bifurcation_json(result, output)
+        if not args.quiet:
+            print(f"\nWrote {path}")
+    figure_path = (
+        args.out.with_suffix(".png")
+        if args.out is not None
+        else Path("outputs") / f"bifurcation_{config.axis}_{args.seed}.png"
+    )
+    figure = plot_bifurcation(result, figure_path)
+    if not args.quiet:
+        print(f"\nWrote {figure}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        try:
+            sys.stdout.reconfigure(encoding="utf-8")
+        except (OSError, ValueError):
+            pass
+
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    quick_modes = {
+        "--literature": args.literature,
+        "--phenomenology": args.phenomenology,
+        "--sysid": args.sysid,
+        "--map": args.map,
+        "--recovery": args.recovery,
+        "--bifurcation": args.bifurcation,
+    }
+    if sum(bool(value) for value in quick_modes.values()) > 1:
+        parser.error(
+            "choose only one of " + ", ".join(quick_modes)
+        )
+
+    if args.literature:
+        print(format_literature())
+        return 0
+
+    if args.phenomenology:
+        print(format_phenomenology())
+        return 0
+
+    if args.sysid:
+        return _run_sysid(args)
+
+    if args.map:
+        return _run_map(args)
+
+    if args.recovery:
+        return _run_recovery(args)
+
+    if args.bifurcation:
+        return _run_bifurcation(args)
+
+    try:
+        target = get_profile(args.profile).as_array()
+        for i, name in enumerate(PARAMETER_NAMES):
+            value = getattr(args, name)
+            if value is not None:
+                target[i] = value
+
+        config = ExperimentConfig(
+            duration=args.duration,
+            dt=args.dt,
+            seed=args.seed,
+            profile=args.profile,
+            start_profile=args.start_profile,
+            target_params=tuple(float(value) for value in target),
+            checkpoints=args.checkpoints,
+            n_starts=args.n_starts,
+            transient_steps=args.transient_steps,
+            lyapunov_steps=args.lyapunov_steps,
+            lyapunov_starts=args.lyapunov_starts,
+            cluster_tolerance=args.cluster_tolerance,
+            chaos_threshold=args.chaos_threshold,
+            settle_alpha=args.settle_alpha,
+            record_every=args.record_every,
+            bias_gain=args.bias_gain,
+        )
+        if not args.quiet:
+            print(
+                f"Running {config.checkpoints} fixed-theta checkpoints "
+                f"with {config.n_starts} starts each...",
+                flush=True,
+            )
+        result = run_experiment(config)
+    except ValueError as exc:
+        parser.error(str(exc))
+
+    if not args.quiet:
+        print()
+        print(format_summary(result))
+
+    output = args.out
+    if output is None and args.format in {"csv", "json"}:
+        output = Path("outputs") / f"experiment_{args.profile}_{args.seed}.{args.format}"
+
+    if output is not None:
+        if args.format == "csv":
+            paths = write_csv(result, output)
+            if not args.quiet:
+                print(f"\nWrote {paths[0]}")
+                print(f"Wrote {paths[1]}")
+        elif args.format == "json":
+            path = write_json(result, output)
+            if not args.quiet:
+                print(f"\nWrote {path}")
+        else:
+            path = write_summary(result, output)
+            if not args.quiet:
+                print(f"\nWrote {path}")
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,12 @@
+publication,year,reference,drugs,dosage,timing,design,n_drug,n_placebo,n_unique,country,institution
+Carhart-Harris et al.,2012,47,Psilocybin,2 mg I.V.,Immediate,DB-RCT; within-subjects; counterbalanced,15,15,15,UK,Imperial College London
+Preller et al.,2020,22,Psilocybin,0.2 mg/kg P.O.,70 min post,DB-RCT; within-subjects; counterbalanced,23,23,23,Switzerland,University of Zurich
+Mason et al.,2020,15,Psilocybin,0.17 mg/kg P.O.,102 min post,DB-RCT; between-subjects; parallel group,26,24,50,Netherlands,Maastricht University
+Barrett et al.,2020,48,Psilocybin,0.14 mg/kg P.O.,90 min post,DB-RCT; within-subjects; fixed order,19,19,19,USA,Johns Hopkins University
+Ley et al.,2023,49,"Psilocybin; LSD; Mescaline","Psilocybin 20 mg P.O.; LSD 100 µg P.O.; Mescaline 300 mg (n=16) or 500 mg (n=16)",120 min post,DB-RCT; within-subjects; counterbalanced,95,32,32,Switzerland,University of Basel
+Siegel et al.,2024,50,Psilocybin,25 mg P.O.,60 min post,DB-RCT; within-subjects; counterbalanced,11,11,11,USA,Washington University in St. Louis
+Carhart-Harris et al.,2016,13,LSD,75 µg I.V.,100 min post,DB-RCT; within-subjects; counterbalanced,19,19,19,UK,Imperial College London
+Preller et al.,2018,23,LSD,100 µg P.O.,75 min post,DB-RCT; within-subjects; counterbalanced,25,25,25,Switzerland,University of Zurich
+Müller et al.,2018,16,LSD,100 µg P.O.,120 min post,DB-RCT; within-subjects; counterbalanced,50,50,50,Switzerland,University of Basel
+Palhano-Fontes et al.,2015,29,Ayahuasca,"2.2 ml/kg containing 0.8 mg/ml DMT and 0.21 mg/ml harmine",40 min post,Within-subjects; fixed order; no placebo,9,9,9,Brazil,Federal University of Rio Grande do Norte
+Timmermann et al.,2023,14,DMT,20 mg I.V.,Immediate,DB-RCT; within-subjects; counterbalanced,20,20,20,UK,Imperial College London

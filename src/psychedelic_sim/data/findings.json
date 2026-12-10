@@ -1,0 +1,140 @@
+{
+  "source": {
+    "title": "An international mega-analysis of psychedelic drug effects on brain circuit function",
+    "first_author": "Girn",
+    "authors": [
+      "Manesh Girn",
+      "Manoj K. Doss",
+      "Leor Roseman",
+      "Katrin H. Preller",
+      "Fernanda Palhano-Fontes",
+      "Lorenzo Pasquini",
+      "Frederick S. Barrett",
+      "Pablo Mallaroni",
+      "Natasha L. Mason",
+      "Christopher Timmermann",
+      "Drummond E. McCulloch",
+      "Patrick M. Fisher",
+      "Brian S. Winston",
+      "Flora Moujaes",
+      "Felix Müller",
+      "Matthias E. Liechti",
+      "Franz X. Vollenweider",
+      "Johannes G. Ramaekers",
+      "Kim Kuypers",
+      "Draulio B. Araujo",
+      "Olaf Sporns",
+      "Joshua Siegel",
+      "Nico Dosenbach",
+      "David J. Nutt",
+      "Robin L. Carhart-Harris",
+      "Emmanuel A. Stamatakis",
+      "Danilo Bzdok"
+    ],
+    "journal": "Nature Medicine",
+    "volume": 32,
+    "pages": "1543-1554",
+    "year": 2026,
+    "doi": "10.1038/s41591-026-04287-9",
+    "received": "2025-03-25",
+    "accepted": "2026-02-12",
+    "published_online": "2026-04-06",
+    "code": "https://github.com/banilo/BOLD_psychedelics_consortium"
+  },
+  "samples": {
+    "datasets": 11,
+    "countries": 5,
+    "continents": 3,
+    "drugs": [
+      "psilocybin",
+      "LSD",
+      "mescaline",
+      "DMT",
+      "ayahuasca"
+    ],
+    "table1_unique_participants": 273,
+    "table1_connectomes": 560,
+    "results_text_unique_participants": 267,
+    "results_text_sessions": ">500",
+    "connectomes_after_motion_exclusion": 519,
+    "figure_all_drugs_connectomes": 281,
+    "figure_within_network_participants": 342,
+    "motion_note": "41 connectomes removed: 6 participants (12 connectomes) for >15% of timepoints with FD > 0.5 mm, plus 29 connectomes removed at the session level."
+  },
+  "core_signature": {
+    "between_network": "Increased functional connectivity between transmodal association networks (default, frontoparietal, limbic) and unimodal/heteromodal sensorimotor networks (visual, somatomotor, dorsal attention), with fine subnetwork specificity.",
+    "within_network": "Weak-to-moderate and selective reductions in within-network connectivity, with substantial variability across drugs and networks; not the widespread 'disintegration' reported by several single-site studies.",
+    "subcortical": "Increased coupling between dorsal striatum (caudate, putamen) and sensorimotor cortex; thalamic effects were weak and inconsistent in Bayesian models; cerebellum showed altered coupling with sensorimotor networks.",
+    "hierarchy": "Interpreted as a flattening of the intrinsic unimodal-transmodal processing hierarchy, consistent with relaxed precision weighting and cortico-striato-thalamocortical accounts."
+  },
+  "robust_between_network_increases_without_gsr": [
+    "CAU-VISA",
+    "CAU-VISB",
+    "CAU-SMNA",
+    "CAU-SMNB",
+    "DNA-VISB",
+    "DNB-VISA",
+    "FPNB-VISA",
+    "FPNA-VISB",
+    "FPNB-SMNA"
+  ],
+  "thalamic_posteriors": "Consistently negatively skewed for thalamus with all visual and somatomotor subnetworks without GSR; largely overlapped with zero and shifted moderately positive with GSR.",
+  "within_network_effects": {
+    "most_consistent_reductions": [
+      "VIS A",
+      "VIS B",
+      "SMN A",
+      "SMN B",
+      "DN C"
+    ],
+    "exception": "LIM A increased with GSR",
+    "note": "Posterior distributions for transmodal networks (DN, FPN, DAN, SAL) were smaller and frequently overlapped zero; subcortical within-region coupling decreased modestly only after GSR."
+  },
+  "drug_specific": {
+    "psilocybin": {
+      "datasets": 6,
+      "connectomes": 106,
+      "summary": "Widespread between-network increases among transmodal and sensorimotor networks, closely matching the all-drug average; effects highly similar to LSD."
+    },
+    "lsd": {
+      "datasets": 4,
+      "connectomes": 119,
+      "summary": "Near-identical network-level pattern to psilocybin; prominent subcortical-sensorimotor increases; GSR produced further between-network decreases involving limbic, temporoparietal, hippocampal, amygdalar and accumbens regions."
+    },
+    "dmt": {
+      "datasets": 1,
+      "connectomes": 16,
+      "summary": "Largest drug response, resembling an amplified version of the all-drug average, with pronounced frontoparietal/default to sensorimotor increases and strong within- and between-VIS/SMN reductions."
+    },
+    "mescaline": {
+      "datasets": 1,
+      "connectomes": 31,
+      "summary": "Moderately resembled psilocybin, LSD and the all-drug average; widespread between-network increases that were attenuated by GSR, with persistent sensorimotor-association and putamen/caudate effects."
+    },
+    "ayahuasca": {
+      "datasets": 1,
+      "connectomes": 9,
+      "summary": "Most idiosyncratic profile: without GSR, reduced connectivity between most networks and no clear unimodal-transmodal increase; with GSR, prominent reductions between sensorimotor networks and subcortical regions."
+    }
+  },
+  "posterior_scale": {
+    "between_network_pearson_r_axis_no_gsr": [-0.3, 0.4],
+    "between_network_pearson_r_axis_with_gsr": [-0.4, 0.4],
+    "within_network_pearson_r_axis_no_gsr": [-0.3, 0.3],
+    "within_network_pearson_r_axis_with_gsr": [-0.4, 0.3],
+    "note": "These are axis ranges read from Figures 3 and 4, not per-link effect estimates. Exact posterior values are distributed across the paper's supplementary repository."
+  },
+  "analysis_pipeline": {
+    "preprocessing": "fMRIPrep 22.1.1, MNI152NLin2009cAsym 2 mm",
+    "denoising": "aCompCor with and without global signal regression (main text); aggressive ICA-AROMA with and without GSR (supplementary)",
+    "parcellation": "Schaefer 100 parcels grouped into 17 Yeo networks; Tian S2 subcortex (S3 thalamus); Buckner cerebellum",
+    "model": "Bayesian hierarchical regression with study-level intercepts and drug-level slopes, estimated with PyMC3 (5,000 tuning steps, 10,000 posterior draws, three chains)"
+  },
+  "interpretive_bridge_to_model": {
+    "C": "Core finding of increased transmodal-unimodal between-network coupling motivates raising cross-module coupling.",
+    "R": "Selective reductions in within-network coupling motivate lowering recurrent feedback.",
+    "P": "Relaxed precision weighting / flattened cortical hierarchy motivates lowering prediction precision.",
+    "A_E_S_G_M_T_N": "Attention selectivity, exploration, self-model stability, grounding, memory persistence, temporal integration and noise are phenomenological control axes without direct measurements in this paper; profiles encode them from the supplied computational-phenomenology map.",
+    "caveat": "The mapping from group-level fMRI effects to the ten abstract control axes is an interpretive analogy, not a fitted or validated model."
+  }
+}
