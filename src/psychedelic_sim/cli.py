@@ -13,6 +13,12 @@ from .bifurcation import (
     plot_bifurcation,
     run_bifurcation,
 )
+from .causal import (
+    CausalConfig,
+    format_causal,
+    plot_causal,
+    run_causal,
+)
 from .experiment import ExperimentConfig, run_experiment
 from .literature import format_literature
 from .mechanism import (
@@ -43,6 +49,7 @@ from .regime_map import (
 from .reporting import (
     format_summary,
     write_bifurcation_json,
+    write_causal_json,
     write_csv,
     write_json,
     write_mechanism_json,
@@ -353,6 +360,76 @@ def build_parser() -> argparse.ArgumentParser:
         default=6000,
         help="settling steps before sampling (default: 6000)",
     )
+    parser.add_argument(
+        "--causal",
+        action="store_true",
+        help=(
+            "run do(C), do(E), do(R) interventions and estimate interaction"
+            " terms and the exploration threshold"
+        ),
+    )
+    parser.add_argument(
+        "--causal-c-levels",
+        type=float,
+        nargs=2,
+        default=(0.45, 0.55),
+        metavar=("LOW", "HIGH"),
+        help="do(C) levels for --causal (default: 0.45 0.55)",
+    )
+    parser.add_argument(
+        "--causal-e-levels",
+        type=float,
+        nargs=2,
+        default=(0.46, 0.56),
+        metavar=("LOW", "HIGH"),
+        help="do(E) levels for --causal (default: 0.46 0.56)",
+    )
+    parser.add_argument(
+        "--causal-r-levels",
+        type=float,
+        nargs=2,
+        default=(0.35, 0.65),
+        metavar=("LOW", "HIGH"),
+        help="do(R) levels for --causal (default: 0.35 0.65)",
+    )
+    parser.add_argument(
+        "--causal-starts",
+        type=int,
+        default=6,
+        help="initial conditions per intervention cell (default: 6)",
+    )
+    parser.add_argument(
+        "--causal-settle",
+        type=int,
+        default=6000,
+        help="settling steps before sampling (default: 6000)",
+    )
+    parser.add_argument(
+        "--causal-samples",
+        type=int,
+        default=200,
+        help="trajectory samples per intervention cell (default: 200)",
+    )
+    parser.add_argument(
+        "--causal-threshold",
+        type=float,
+        default=0.01,
+        help="novelty threshold for E* detection (default: 0.01)",
+    )
+    parser.add_argument(
+        "--causal-threshold-range",
+        type=float,
+        nargs=2,
+        default=(0.46, 0.58),
+        metavar=("LOW", "HIGH"),
+        help="E range for the threshold sweep (default: 0.46 0.58)",
+    )
+    parser.add_argument(
+        "--causal-threshold-grid",
+        type=int,
+        default=5,
+        help="E values in the threshold sweep (default: 5)",
+    )
     return parser
 
 
@@ -636,6 +713,61 @@ def _run_mechanism(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_causal(args: argparse.Namespace) -> int:
+    try:
+        config = CausalConfig(
+            c_levels=tuple(args.causal_c_levels),
+            e_levels=tuple(args.causal_e_levels),
+            r_levels=tuple(args.causal_r_levels),
+            seed=args.seed,
+            n_starts=args.causal_starts,
+            settle_steps=args.causal_settle,
+            samples=args.causal_samples,
+            novelty_threshold=args.causal_threshold,
+            threshold_e_range=tuple(args.causal_threshold_range),
+            threshold_grid=args.causal_threshold_grid,
+        )
+    except ValueError as exc:
+        raise SystemExit(f"error: {exc}") from exc
+
+    if not args.quiet:
+        print(
+            "Running do-interventions over"
+            f" C={config.c_levels}, E={config.e_levels}, R={config.r_levels}"
+            " and scanning the exploration threshold...",
+            flush=True,
+        )
+
+    def progress(done: int, total: int, label: str) -> None:
+        if not args.quiet:
+            print(f"  [{done:>3}/{total}] {label}", flush=True)
+
+    result = run_causal(config, progress=progress)
+
+    if not args.quiet:
+        print()
+        print(format_causal(result))
+
+    output = args.out
+    if output is None and args.format == "json":
+        output = Path("outputs") / f"causal_{args.seed}.json"
+    if output is not None:
+        if args.format == "csv":
+            raise SystemExit("error: --causal supports summary/json, not csv")
+        path = write_causal_json(result, output)
+        if not args.quiet:
+            print(f"\nWrote {path}")
+    figure_path = (
+        args.out.with_suffix(".png")
+        if args.out is not None
+        else Path("outputs") / f"causal_{args.seed}.png"
+    )
+    figure = plot_causal(result, figure_path)
+    if not args.quiet:
+        print(f"\nWrote {figure}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         try:
@@ -654,6 +786,7 @@ def main(argv: list[str] | None = None) -> int:
         "--recovery": args.recovery,
         "--bifurcation": args.bifurcation,
         "--mechanism": args.mechanism,
+        "--causal": args.causal,
     }
     if sum(bool(value) for value in quick_modes.values()) > 1:
         parser.error(
@@ -682,6 +815,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.mechanism:
         return _run_mechanism(args)
+
+    if args.causal:
+        return _run_causal(args)
 
     try:
         target = get_profile(args.profile).as_array()

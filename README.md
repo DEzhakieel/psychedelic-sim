@@ -787,6 +787,175 @@ initial conditions, and `C*` is exact only for the uniform state's linear
 stability boundary. The intervention results describe this abstract vector
 field, not measured brain data.
 
+## Causal interventions: does coupling cause novelty?
+
+Two axes can move together without one causing the other. A regression of
+novelty on coupling would not settle the question. The simulator is a
+structural model, so we can intervene directly: set an axis externally, hold
+every other axis fixed, and re-integrate from the same initial conditions.
+
+The ten controls are exogenous knobs with no parents inside the model, so
+clamping an axis is exactly a do-intervention:
+
+```text
+do(C = c):  theta[C] = c, every other axis fixed
+```
+
+This is stronger than an observational regression because the intervention
+breaks the usual "which variable would have changed anyway" ambiguity. The
+causal content is in the response of the downstream state to the clamp.
+
+Two outcomes are measured on the settled trajectory:
+
+- **association** `A = 1/(1+D)`, the same order parameter as the mechanism
+  study; one means every module follows the same trajectory.
+- **novelty** `N = mean ||x(t+Δ) − x(t)|| / mean |x|`, the mean normalized
+  speed of the trajectory. A fixed point has `N = 0`; a periodic or chaotic
+  attractor has `N > 0`. This is a proxy for ongoing state change, not a
+  semantic claim about creativity.
+
+### Design
+
+A two-level factorial over `C`, `E` and `R`:
+
+```text
+do(C) in {0.45, 0.55}
+do(E) in {0.46, 0.56}
+do(R) in {0.35, 0.65}
+```
+
+All other axes stay at the neutral baseline. Every cell starts from the same
+six random initial conditions (common random numbers), settles for 6000
+steps, and is sampled 200 times. A separate `E` sweep from 0.46 to 0.58
+locates the exploration threshold `E*` at which novelty first exceeds 0.01.
+
+```bash
+py -3 simulate.py --causal
+py -3 simulate.py --causal --causal-c-levels 0.45 0.55 \
+  --causal-e-levels 0.46 0.56 --causal-r-levels 0.35 0.65
+py -3 simulate.py --causal --causal-starts 8 --causal-settle 8000
+py -3 simulate.py --causal --format json --out outputs/causal.json
+```
+
+For each outcome `Y` the causal effect of coupling at fixed `E, R` is
+
+\[
+\Delta_C Y(E,R)=Y(do(C=c_2),E,R)-Y(do(C=c_1),E,R).
+\]
+
+The interaction is the difference-in-differences
+
+\[
+I_{CE}= \big[\Delta_C Y(E_{\text{hi}})\big]
+     - \big[\Delta_C Y(E_{\text{lo}})\big],
+\]
+
+the discrete analogue of \(\partial^2 Y/\partial C\,\partial E\). Dividing
+by the level spacing gives a local mixed derivative.
+
+### Default result (seed 42)
+
+Intervention cells:
+
+```text
+      C     E     R   association    novelty  differentiation
+   0.45  0.46  0.35         0.935     0.0000            0.069
+   0.45  0.46  0.65         0.936     0.0000            0.068
+   0.45  0.56  0.35         0.526     0.1405            0.900
+   0.45  0.56  0.65         0.583     0.1075            0.714
+   0.55  0.46  0.35         0.946     0.0000            0.058
+   0.55  0.46  0.65         0.942     0.0000            0.061
+   0.55  0.56  0.35         0.579     0.1306            0.726
+   0.55  0.56  0.65         0.635     0.0963            0.574
+```
+
+Causal main effects:
+
+```text
+outcome       factor      Delta Y      dY/dx
+association   C           +0.0302    +0.3022
+association   E           -0.3586    -3.5864
+association   R           +0.0276    +0.0922
+novelty       C           -0.0053    -0.0528
+novelty       E           +0.1188    +1.1877
+novelty       R           -0.0168    -0.0561
+```
+
+The main effect of `C` on novelty is small and negative, but that average
+hides a sign flip. The conditional causal effects of coupling are:
+
+```text
+      E     R   Delta association   Delta novelty
+   0.46  0.35             +0.0105         -0.0000
+   0.46  0.65             +0.0059         -0.0000
+   0.56  0.35             +0.0528         -0.0099
+   0.56  0.65             +0.0517         -0.0112
+```
+
+Interaction terms:
+
+```text
+outcome       factors           I     d2Y/dxdy   detail
+association   CxE         +0.0441      +4.4107   R=0.35:+0.0423  R=0.65:+0.0459
+association   CxR         -0.0029      -0.0952   E=0.46:-0.0046  E=0.56:-0.0011
+association   ExR         +0.0577      +1.9231   C=0.45:+0.0559  C=0.55:+0.0595
+association   CxExR       +0.0035      +1.1756
+novelty       CxE         -0.0106      -1.0560   R=0.35:-0.0099  R=0.65:-0.0112
+novelty       CxR         -0.0007      -0.0220   E=0.46:+0.0000  E=0.56:-0.0013
+novelty       ExR         -0.0337      -1.1220   C=0.45:-0.0330  C=0.55:-0.0343
+novelty       CxExR       -0.0013      -0.4398
+```
+
+Exploration thresholds:
+
+```text
+      C     R       E*           status     novelty at ends
+   0.45  0.35   0.4886         crossing      0.000 -> 0.162
+   0.45  0.65   0.4956         crossing      0.000 -> 0.129
+   0.55  0.35   0.4946         crossing      0.000 -> 0.154
+   0.55  0.65   0.4988         crossing      0.000 -> 0.121
+```
+
+### What the intervention shows
+
+- **Coupling does not cause novelty.** Below the exploration threshold,
+  `do(C=0.45 → 0.55)` changes novelty by `0.0000`. Above it, the same
+  intervention *reduces* novelty by about 0.01. The interaction is
+  `I_CE = −0.0106` (normalized `−1.056`). The causal effect exists, but it is
+  conditional and has the opposite sign to the naive "coupling causes
+  novelty" story.
+- **Exploration is what creates novelty.** The main effect of `E` is
+  `+0.1188`, and `E* ≈ 0.49–0.50` for every `(C, R)` pair. Novelty is
+  essentially zero below that threshold and large above it.
+- **Coupling becomes associative only above the threshold.** The causal
+  effect of `C` on association is `+0.008` at `E=0.46` and `+0.052` at
+  `E=0.56`, with `I_CE = +0.0441` (normalized `+4.41`). At low exploration
+  the system is already nearly synchronized, so coupling has little room to
+  act. Once exploration has destabilized the uniform state, coupling pulls
+  the modules back together.
+- **Recurrence damps novelty above the threshold.** `E×R` is `−0.0337`:
+  high recurrence reduces novelty more at high `E` than at low `E`. It also
+  pushes `E*` slightly upward (0.4886 → 0.4956 at `C=0.45`). `C×R` and the
+  three-way term are small.
+
+This is the difference between a correlation and a causal interaction.
+Coupling and novelty can be associated in a sweep, but the intervention
+shows that the effect of coupling is gated by exploration: zero below the
+threshold, negative on novelty above it, and strongly positive on
+association above it.
+
+The run writes `outputs/causal_42.png`, a four-panel figure with the novelty
+threshold curves, the association curves, the interaction bars, and the
+`E*(C, R)` points.
+
+Caveats: the two-level factorial estimates a local mixed difference, not a
+global nonlinear derivative; the normalized value is the contrast divided by
+the level spacing. Novelty is a trajectory-speed proxy, not a semantic
+measure of creativity. Association is ill-conditioned when the mean state is
+near zero (around `E ≈ 0.42`), so the causal design brackets the threshold
+at `E = 0.46–0.58` rather than sampling that point. As with every mode here,
+the numbers describe the abstract simulator, not measured brain data.
+
 ## Run
 
 ```bash
@@ -927,6 +1096,16 @@ include all ten control axes.
 | `--mechanism-grid` | number of coupling values for `--mechanism`, default 13 |
 | `--mechanism-starts` | initial conditions per coupling value, default 4 |
 | `--mechanism-settle` | settling steps before sampling, default 6000 |
+| `--causal` | run `do(C)`, `do(E)`, `do(R)` interventions and estimate interactions |
+| `--causal-c-levels LOW HIGH` | `do(C)` levels, default 0.45 0.55 |
+| `--causal-e-levels LOW HIGH` | `do(E)` levels, default 0.46 0.56 |
+| `--causal-r-levels LOW HIGH` | `do(R)` levels, default 0.35 0.65 |
+| `--causal-starts` | initial conditions per intervention cell, default 6 |
+| `--causal-settle` | settling steps per cell, default 6000 |
+| `--causal-samples` | trajectory samples per cell, default 200 |
+| `--causal-threshold` | novelty threshold for `E*`, default 0.01 |
+| `--causal-threshold-range LOW HIGH` | `E` range for the threshold sweep, default 0.46 0.58 |
+| `--causal-threshold-grid` | `E` values in the threshold sweep, default 5 |
 
 ## Tests
 
@@ -957,6 +1136,7 @@ src/psychedelic_sim/
   recovery.py     # perturbation recovery time and critical slowing down
   bifurcation.py  # one-axis attractor-state bifurcation diagrams
   mechanism.py    # C-transition reverse engineering: ablation, axes, minimal ring
+  causal.py       # do-interventions, difference-in-differences interactions, E*
   data/           # datasets.csv and findings.json extracted from the paper
   reporting.py    # summary, CSV, JSON
   cli.py          # command-line entrypoint

@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 from .bifurcation import BifurcationResult
+from .causal import CausalResult
 from .experiment import ExperimentResult
 from .literature import PAPER_DOI_URL, PAPER_SHORT
 from .params import (
@@ -201,6 +202,17 @@ def write_bifurcation_json(result: BifurcationResult, path: str | Path) -> Path:
 
 
 def write_mechanism_json(result: MechanismResult, path: str | Path) -> Path:
+    destination = Path(path)
+    if destination.suffix.lower() != ".json":
+        destination = destination.with_suffix(".json")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with destination.open("w", encoding="utf-8") as handle:
+        json.dump(result.to_dict(), handle, indent=2)
+        handle.write("\n")
+    return destination
+
+
+def write_causal_json(result: CausalResult, path: str | Path) -> Path:
     destination = Path(path)
     if destination.suffix.lower() != ".json":
         destination = destination.with_suffix(".json")
