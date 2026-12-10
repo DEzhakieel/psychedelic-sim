@@ -42,6 +42,7 @@ class CognitiveDynamics:
         self_gain: float = 0.8,
         grounding_gain: float = 0.6,
         noise_gain: float = 0.35,
+        coupling_mask: np.ndarray | None = None,
     ) -> None:
         for name, value in {
             "bias_gain": bias_gain,
@@ -69,6 +70,24 @@ class CognitiveDynamics:
         self.self_gain = float(self_gain)
         self.grounding_gain = float(grounding_gain)
         self.noise_gain = float(noise_gain)
+        self.coupling_mask = self._validate_mask(coupling_mask)
+
+    state_size = STATE_SIZE
+
+    @staticmethod
+    def _validate_mask(mask: np.ndarray | None) -> np.ndarray | None:
+        if mask is None:
+            return None
+        values = np.asarray(mask, dtype=float)
+        if values.shape != (STATE_SIZE,):
+            raise ValueError(
+                f"coupling_mask must have shape {(STATE_SIZE,)}, got {values.shape}"
+            )
+        if not np.all(np.isfinite(values)):
+            raise ValueError("coupling_mask must be finite")
+        if np.any(values < 0.0):
+            raise ValueError("coupling_mask entries must be non-negative")
+        return values.copy()
 
     def _validate_theta(self, theta: np.ndarray) -> np.ndarray:
         theta = np.asarray(theta, dtype=float)
@@ -130,6 +149,8 @@ class CognitiveDynamics:
         advection = (x_next - x_prev2) * x_prev
         feedback = x_prev - state
         diffusion = x_next + x_prev2 - 2.0 * state
+        if self.coupling_mask is not None:
+            diffusion = diffusion * self.coupling_mask
 
         # Self-model stability damps or excites the SM component (index 2).
         self_term = np.zeros_like(state)
@@ -174,11 +195,12 @@ class CognitiveDynamics:
             prev = (i - 1) % STATE_SIZE
             next_ = (i + 1) % STATE_SIZE
             prev2 = (i - 2) % STATE_SIZE
+            weight = 1.0 if self.coupling_mask is None else float(self.coupling_mask[i])
 
-            jac[i, i] += -p - r - 2.0 * c
+            jac[i, i] += -p - r - 2.0 * c * weight
             jac[i, prev] += r + a * (state[next_] - state[prev2])
-            jac[i, next_] += c + a * state[prev]
-            jac[i, prev2] += c - a * state[prev]
+            jac[i, next_] += c * weight + a * state[prev]
+            jac[i, prev2] += c * weight - a * state[prev]
 
         # Self-model stabilization acts on the SM component.
         jac[2, 2] += -s

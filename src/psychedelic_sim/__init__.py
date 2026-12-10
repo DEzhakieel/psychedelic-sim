@@ -20,6 +20,18 @@ from .literature import (
     load_datasets,
     load_findings,
 )
+from .mechanism import (
+    MechanismConfig,
+    MechanismResult,
+    RingDynamics,
+    association,
+    critical_coupling,
+    differentiation,
+    format_mechanism,
+    plot_mechanism,
+    run_mechanism,
+    scan_association,
+)
 from .params import BASELINE_PARAMETERS, PARAMETER_NAMES, ParameterTarget
 from .profiles import (
     DRUG_PROFILES,
@@ -64,6 +76,8 @@ __all__ = [
     "ExperimentConfig",
     "ExperimentResult",
     "OBSERVABLES",
+    "MechanismConfig",
+    "MechanismResult",
     "PAPER_CITATION",
     "PAPER_DOI",
     "PAPER_SHORT",
@@ -79,13 +93,18 @@ __all__ = [
     "RegimeMapConfig",
     "RegimeMapResult",
     "RegimePoint",
+    "RingDynamics",
     "SysIDConfig",
     "SysIDResult",
     "ThetaSchedule",
     "analyze_attractors",
+    "association",
     "build_roundtrip_schedule",
+    "critical_coupling",
+    "differentiation",
     "format_bifurcation",
     "format_literature",
+    "format_mechanism",
     "format_phenomenology",
     "format_recovery",
     "format_regime_map",
@@ -95,11 +114,14 @@ __all__ = [
     "load_findings",
     "measure_recovery",
     "plot_bifurcation",
+    "plot_mechanism",
     "plot_recovery",
     "run_bifurcation",
     "run_experiment",
+    "run_mechanism",
     "run_recovery",
     "run_regime_map",
+    "scan_association",
 ]
 
-__version__ = "0.5.0"
+__version__ = "0.7.0"

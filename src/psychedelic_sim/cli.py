@@ -15,6 +15,17 @@ from .bifurcation import (
 )
 from .experiment import ExperimentConfig, run_experiment
 from .literature import format_literature
+from .mechanism import (
+    MechanismConfig,
+    RingDynamics,
+    association,
+    critical_coupling,
+    differentiation,
+    format_mechanism,
+    plot_mechanism,
+    run_mechanism,
+    scan_association,
+)
 from .params import PARAMETER_NAMES
 from .profiles import PROFILES, format_phenomenology, get_profile
 from .recovery import (
@@ -34,6 +45,7 @@ from .reporting import (
     write_bifurcation_json,
     write_csv,
     write_json,
+    write_mechanism_json,
     write_recovery_json,
     write_regime_map_json,
     write_summary,
@@ -307,6 +319,40 @@ def build_parser() -> argparse.ArgumentParser:
         default=5,
         help="steps between recorded samples (default: 5)",
     )
+    parser.add_argument(
+        "--mechanism",
+        action="store_true",
+        help=(
+            "reverse-engineer the C-driven association transition with"
+            " ablations and a minimal reconstruction"
+        ),
+    )
+    parser.add_argument(
+        "--mechanism-range",
+        type=float,
+        nargs=2,
+        default=(0.40, 0.60),
+        metavar=("LOW", "HIGH"),
+        help="coupling range for --mechanism (default: 0.40 0.60)",
+    )
+    parser.add_argument(
+        "--mechanism-grid",
+        type=int,
+        default=13,
+        help="number of coupling values for --mechanism (default: 13)",
+    )
+    parser.add_argument(
+        "--mechanism-starts",
+        type=int,
+        default=4,
+        help="initial conditions per point for --mechanism (default: 4)",
+    )
+    parser.add_argument(
+        "--mechanism-settle",
+        type=int,
+        default=6000,
+        help="settling steps before sampling (default: 6000)",
+    )
     return parser
 
 
@@ -527,6 +573,69 @@ def _run_bifurcation(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_mechanism(args: argparse.Namespace) -> int:
+    try:
+        low, high = args.mechanism_range
+        config = MechanismConfig(
+            low=low,
+            high=high,
+            grid=args.mechanism_grid,
+            seed=args.seed,
+            settle_steps=args.mechanism_settle,
+            n_starts=args.mechanism_starts,
+        )
+    except ValueError as exc:
+        raise SystemExit(f"error: {exc}") from exc
+
+    if not args.quiet:
+        print(
+            f"Scanning C from {config.low:g} to {config.high:g}"
+            f" ({config.grid} values) and measuring association...",
+            flush=True,
+        )
+
+    def progress(done: int, total: int, point) -> None:
+        if not args.quiet:
+            print(
+                f"  [{done:>3}/{total}] C={point.c:.3f}"
+                f"  association={point.association:.3f}"
+                f"  regime={point.regime:<11}"
+                f"  attractors={point.n_attractors}",
+                flush=True,
+            )
+
+    def ablation_progress(done: int, total: int, label: str) -> None:
+        if not args.quiet:
+            print(f"  [{done:>3}/{total}] ablation: {label}", flush=True)
+
+    result = run_mechanism(
+        config, progress=progress, ablation_progress=ablation_progress
+    )
+
+    if not args.quiet:
+        print()
+        print(format_mechanism(result))
+
+    output = args.out
+    if output is None and args.format == "json":
+        output = Path("outputs") / f"mechanism_{args.seed}.json"
+    if output is not None:
+        if args.format == "csv":
+            raise SystemExit("error: --mechanism supports summary/json, not csv")
+        path = write_mechanism_json(result, output)
+        if not args.quiet:
+            print(f"\nWrote {path}")
+    figure_path = (
+        args.out.with_suffix(".png")
+        if args.out is not None
+        else Path("outputs") / f"mechanism_{args.seed}.png"
+    )
+    figure = plot_mechanism(result, figure_path)
+    if not args.quiet:
+        print(f"\nWrote {figure}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         try:
@@ -544,6 +653,7 @@ def main(argv: list[str] | None = None) -> int:
         "--map": args.map,
         "--recovery": args.recovery,
         "--bifurcation": args.bifurcation,
+        "--mechanism": args.mechanism,
     }
     if sum(bool(value) for value in quick_modes.values()) > 1:
         parser.error(
@@ -569,6 +679,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.bifurcation:
         return _run_bifurcation(args)
+
+    if args.mechanism:
+        return _run_mechanism(args)
 
     try:
         target = get_profile(args.profile).as_array()

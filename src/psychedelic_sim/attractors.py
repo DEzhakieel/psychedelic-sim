@@ -49,8 +49,8 @@ def cluster_states(
     """
 
     points = np.asarray(states, dtype=float)
-    if points.ndim != 2 or points.shape[1] != STATE_SIZE:
-        raise ValueError(f"states must have shape (n, {STATE_SIZE}), got {points.shape}")
+    if points.ndim != 2 or points.shape[1] == 0:
+        raise ValueError(f"states must have shape (n, dim), got {points.shape}")
     if tolerance <= 0.0:
         raise ValueError("tolerance must be positive")
 
@@ -148,18 +148,19 @@ def estimate_largest_lyapunov(
 
     if rng is None:
         rng = np.random.default_rng(seed)
+    size = int(getattr(dynamics, "state_size", STATE_SIZE))
     state = (
-        rng.normal(0.0, 0.1, size=STATE_SIZE)
+        rng.normal(0.0, 0.1, size=size)
         if initial_state is None
         else np.asarray(initial_state, dtype=float).copy()
     )
-    if state.shape != (STATE_SIZE,):
-        raise ValueError(f"initial_state must have shape {(STATE_SIZE,)}")
+    if state.shape != (size,):
+        raise ValueError(f"initial_state must have shape {(size,)}")
 
     for _ in range(transient_steps):
         state = dynamics.rk4_step(state, theta, dt, rng=rng)
 
-    tangent = rng.normal(size=STATE_SIZE)
+    tangent = rng.normal(size=size)
     tangent /= np.linalg.norm(tangent)
 
     total = 0.0
@@ -216,13 +217,14 @@ def analyze_attractors(
 
     if rng is None:
         rng = np.random.default_rng(seed)
+    size = int(getattr(dynamics, "state_size", STATE_SIZE))
     if initial_states is None:
-        initials = rng.normal(0.0, 1.0, size=(n_starts, STATE_SIZE))
+        initials = rng.normal(0.0, 1.0, size=(n_starts, size))
     else:
         initials = np.asarray(initial_states, dtype=float)
-        if initials.ndim != 2 or initials.shape[1] != STATE_SIZE:
+        if initials.ndim != 2 or initials.shape[1] != size:
             raise ValueError(
-                f"initial_states must have shape (n, {STATE_SIZE}), got {initials.shape}"
+                f"initial_states must have shape (n, {size}), got {initials.shape}"
             )
 
     final_states = dynamics.integrate(

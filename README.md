@@ -589,6 +589,204 @@ drawn over it.
 Caveat: as with every mode here, this is the abstract simulator, not measured
 brain data.
 
+## Reverse-engineering the transition: hyper-association
+
+The phase map says *where* the regime changes. The `--mechanism` mode asks
+*why*. It treats `C` as an intervention lever and runs a four-step protocol:
+find the transition, perturb one mechanism at a time, ablate components, then
+reconstruct the smallest system that still transitions.
+
+Operational definition: hyper-association is the collapse of cross-module
+differences onto one shared trajectory. Let
+
+\[
+D(x)=\left\langle \frac{\operatorname{std}_i(x_i)}{|\operatorname{mean}_i(x_i)|}\right\rangle,
+\qquad
+\mathcal{A}(x)=\frac{1}{1+D(x)}.
+\]
+
+`D = 0` and `A = 1` mean every module carries the same value; larger `D`
+means the modules have decoupled. The average runs over samples.
+
+```bash
+py -3 simulate.py --mechanism
+py -3 simulate.py --mechanism --mechanism-range 0.40 0.60 --mechanism-grid 13
+py -3 simulate.py --mechanism --mechanism-starts 6 --mechanism-settle 8000
+py -3 simulate.py --mechanism --format json --out outputs/mechanism.json
+```
+
+### Step 1: locate the transition
+
+In the vector field `C` enters only as the diffusion coefficient
+
+\[
+c = \tfrac{1}{2}(C-\tfrac{1}{2})
+\]
+
+on the ring Laplacian \(x_{i+1}+x_{i-2}-2x_i\). The uniform state
+\(x_i^*=F_{\text{eff}}/D_{\text{eff}}\) has a circulant Jacobian, so spatial
+Fourier mode \(k\) grows at
+
+\[
+\lambda_k(C)=\lambda_k(0)-c\,\mu_k,
+\qquad
+\mu_k=2-e^{i\theta_k}-e^{2i\theta_k},
+\qquad
+\theta_k=\frac{2\pi k}{8}.
+\]
+
+At baseline the least-damped mode is \(k=2\) with
+\(\lambda_2(0)=-0.011111\) and \(\operatorname{Re}\mu_2=+3\), giving the exact
+linear stability boundary
+
+\[
+C^*=\frac{1}{2}+\frac{\lambda_2(0)}{3\cdot\tfrac{1}{2}}
+=0.49259
+\]
+
+for the pure ring. The full model adds the `C`-dependent parameter bias, which
+moves the boundary to **`C* = 0.4918`**. Below `C*` the uniform state is
+unstable and the system breaks into a spatial period-4 pattern
+\(x_i=x_{i+4}\); above it the pattern is damped and the modules synchronize.
+
+Default run (C from 0.40 to 0.60, 13 values, 4 starts per point):
+
+```text
+least-damped mode lambda_2(0) : -0.011111
+Laplacian mode Re mu_2        : +3.000
+linear stability boundary C*  : 0.4918
+
+      C  association  differentiation       regime  attractors
+  0.400        0.722            0.385  multistable           3
+  0.417        0.747            0.340  multistable           3
+  0.433        0.774            0.292  multistable           3
+  0.450        0.806            0.241  multistable           2
+  0.467        0.850            0.176  multistable           2
+  0.483        0.915            0.093       stable           1
+  0.500        0.970            0.031       stable           1
+  0.517        0.992            0.008       stable           1
+  0.533        0.997            0.003       stable           1
+  0.550        0.996            0.004       stable           1
+  0.567        0.994            0.006       stable           1
+  0.583        0.993            0.007       stable           1
+  0.600        0.992            0.008       stable           1
+```
+
+The association midpoint (0.469) is earlier than `C*` because the order
+parameter is already high inside the patterned regime; it is not the
+bifurcation point. The coarse regime label can also switch slightly before
+`C*`, since a single spatially patterned attractor still counts as "stable".
+The exact Jacobian boundary, the bifurcation diagram (spread collapses at
+`C ≈ 0.49–0.53`), and the recovery sweep all agree on the same threshold.
+
+### Step 2: perturb one component
+
+Split the diffusion by process with a per-row mask. "Leave-one-out" sets one
+module's coupling weight to zero; "leave-one-in" keeps only one module
+coupled. Re-locate `C*` after each intervention:
+
+```text
+ablation               C*     shift            status
+leave-out S        0.4904   -0.0013        transition
+leave-out PE       0.4904   -0.0013        transition
+leave-out SM       0.4904   -0.0013        transition
+leave-out AT       0.4904   -0.0013        transition
+leave-out AF       0.4904   -0.0013        transition
+leave-out RF       0.4904   -0.0013        transition
+leave-out EN       0.4904   -0.0013        transition
+leave-out GI       0.4904   -0.0013        transition
+only S             0.2705   -0.2213        transition
+only PE            0.2602   -0.2315        transition
+only SM            0.1723   -0.3195        transition
+only AT            0.1842   -0.3076        transition
+only AF            0.2493   -0.2424        transition
+only RF            0.2721   -0.2196        transition
+only EN            0.2579   -0.2339        transition
+only GI            0.1791   -0.3127        transition
+```
+
+Removing any single module changes `C*` by only 0.0013. The unstable mode is
+distributed across the whole ring, so **no single process is a necessary
+cause**. Conversely, restricting coupling to one module still transitions but
+at `C* ≈ 0.17–0.27`: **no single process is sufficient** to reproduce the
+full threshold either.
+
+### Step 3: freeze individual mechanism axes
+
+Attention (`A`), memory persistence (`M`), recurrence (`R`), self-model
+stability (`S`), grounding (`G`), and predictive precision (`P`) are frozen at
+their extremes while `C` is swept:
+
+```text
+axis    value       C*     shift            status
+A         0.0   0.3419   -0.1499        transition
+A         1.0   0.6420   +0.1502        transition
+M         0.0   0.0846   -0.4072        transition
+M         1.0        -         -   always unstable
+R         0.0   0.6440   +0.1523        transition
+R         1.0   0.3289   -0.1628        transition
+S         0.0   0.5344   +0.0427        transition
+S         1.0   0.4550   -0.0368        transition
+G         0.0   0.6678   +0.1760        transition
+G         1.0   0.2955   -0.1962        transition
+P         0.0        -         -   always unstable
+P         1.0        -         -     always stable
+```
+
+The mechanisms are not equal:
+
+- **Memory persistence is the strongest tuner.** Suppressing `M` drops `C*`
+  to 0.085; high `M` leaves the uniform state unstable at every coupling, so
+  there is no stability boundary left to cross.
+- **Grounding is next strongest** (±0.19), followed by **attention and
+  recurrence** (±0.15), then **self-model stability** (±0.04).
+- **Predictive precision gates stability itself.** At `P = 0` the uniform
+  state is unstable at every coupling; at `P = 1` it is stable at every
+  coupling. Precision removes the transition rather than shifting it.
+
+Every intervention that leaves a transition moves `C*` rather than destroying
+the mechanism, which is what a collective mode predicts: the axes reshape the
+damping of the `k=2` mode but do not replace it.
+
+### Step 4: reconstruct the minimal model
+
+Replace the eight process modules with a ring of `n` nodes that keeps the same
+local vector field and the same Laplacian, then relocate `C*`:
+
+```text
+nodes        C*     shift            status   matches
+2             -         -     always stable     False
+3             -         -     always stable     False
+4        0.4926   +0.0008        transition      True
+5        0.5750   +0.0833        transition     False
+6        0.4889   -0.0029        transition      True
+8        0.4926   +0.0008        transition      True
+```
+
+A **4-node ring is the minimal reconstruction**. It carries the same `k=2`
+spatial mode and reproduces both the exact threshold (`C* = 0.4926`, within
+0.001 of the full model) and the nonlinear behavior (multistable below, one
+synchronized state above, association midpoint 0.472, regime change 0.475).
+Two- and three-node rings have no such mode, so they have no transition; five
+nodes still transition but at a different `C*`; six and eight nodes match.
+
+**Conclusion.** The stable → hyper-associative transition is a symmetry
+breaking of a collective ring mode, not the failure of any one module. `C`
+sets the damping of the \(k=2\) mode; when that damping crosses zero the
+uniform state gives way to a period-4 pattern, and further coupling collapses
+the pattern into a single shared trajectory. The minimal model is a four-node
+ring with the same local field.
+
+The run also writes `outputs/mechanism_42.png`, a three-panel figure showing
+the association curve for the full and 4-node systems, the leave-one-in `C*`
+bars, and the mechanism-axis sensitivity ranking.
+
+Caveats: all numbers are model-relative. The association index is an
+order parameter defined here, the regime labels come from a finite ensemble of
+initial conditions, and `C*` is exact only for the uniform state's linear
+stability boundary. The intervention results describe this abstract vector
+field, not measured brain data.
+
 ## Run
 
 ```bash
@@ -724,6 +922,11 @@ include all ten control axes.
 | `--bifurcation-settle` | settling steps before sampling, default 4000 |
 | `--bifurcation-samples` | samples per branch, default 120 |
 | `--bifurcation-sample-every` | steps between samples, default 5 |
+| `--mechanism` | reverse-engineer the C-driven association transition with ablations and a minimal reconstruction |
+| `--mechanism-range LOW HIGH` | coupling range for `--mechanism`, default 0.40 0.60 |
+| `--mechanism-grid` | number of coupling values for `--mechanism`, default 13 |
+| `--mechanism-starts` | initial conditions per coupling value, default 4 |
+| `--mechanism-settle` | settling steps before sampling, default 6000 |
 
 ## Tests
 
@@ -753,6 +956,7 @@ src/psychedelic_sim/
   regime_map.py   # Φ(C, E) phase diagram on true and identified dynamics
   recovery.py     # perturbation recovery time and critical slowing down
   bifurcation.py  # one-axis attractor-state bifurcation diagrams
+  mechanism.py    # C-transition reverse engineering: ablation, axes, minimal ring
   data/           # datasets.csv and findings.json extracted from the paper
   reporting.py    # summary, CSV, JSON
   cli.py          # command-line entrypoint
