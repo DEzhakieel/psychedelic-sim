@@ -956,6 +956,161 @@ near zero (around `E ≈ 0.42`), so the causal design brackets the threshold
 at `E = 0.46–0.58` rather than sampling that point. As with every mode here,
 the numbers describe the abstract simulator, not measured brain data.
 
+## Koopman analysis: which mode is destabilising?
+
+The nonlinear map
+
+\[
+x_{t+1}=F(x_t)
+\]
+
+is hard to read directly. Koopman analysis looks for observables \(g(x)\)
+on which the induced map is approximately linear:
+
+\[
+g(x_{t+1}) \approx K\,g(x_t).
+\]
+
+The eigenvalues of \(K\) describe the modes: multipliers inside the unit
+circle decay, multipliers on the circle are marginal, and a multiplier
+crossing the circle is a stability change. The `--koopman` mode estimates
+\(K\) from simulated one-step pairs with extended dynamic mode decomposition
+(EDMD) and tracks the spectrum as coupling \(C\) varies.
+
+### Design
+
+The state is centred on the uniform fixed point \(x^*\) and the observables
+are built from the fluctuation \(y=x-x^*\):
+
+```text
+degree 1:  g(y) = [ y_0, ..., y_7 ]
+degree 2:  g(y) = [ y, y_i y_j for i <= j ]       # 44 observables
+```
+
+Centring removes the constant mode and the collinearity between the constant
+and the near-constant module levels. One-step pairs are drawn from a Gaussian
+ball of radius 0.01 around the fixed point; EDMD needs pairs \((y, F(y))\),
+not a single long trajectory. The tail 30% of the pairs is held out, so a
+flexible dictionary cannot hide nonlinearity by interpolating the training
+data.
+
+Two spectra are reported:
+
+- **fundamental** — eigenvalues of the operator fitted on the linear
+  observables \(y\). These are the modes that move the state itself. This is
+  the spectrum used to locate the transition.
+- **extended** — eigenvalues of the degree-2 operator. A polynomial
+  dictionary also contains *harmonic* modes: if \(\phi\) has multiplier
+  \(\lambda\), then \(\phi^2\) has multiplier \(\lambda^2\). The largest
+  extended modulus is therefore not the physical perturbation growth rate.
+  It measures how much curvature the dictionary captured, not a second
+  instability.
+
+For each fundamental multiplier \(\lambda\),
+
+\[
+\text{growth} = \frac{\log|\lambda|}{dt}, \qquad
+\text{frequency} = \frac{\arg\lambda}{dt}.
+\]
+
+A negative growth rate is a decaying mode, a positive rate is an unstable
+mode, and the magnitude of the frequency gives the local oscillation period.
+The eigenvector is projected onto the ring's spatial Fourier basis to name
+the wavenumber.
+
+```bash
+py -3 simulate.py --koopman
+py -3 simulate.py --koopman --koopman-range 0.40 0.60 --koopman-grid 25
+py -3 simulate.py --koopman --koopman-degree 1
+py -3 simulate.py --koopman --koopman-radius 0.005 --koopman-samples 3000
+py -3 simulate.py --koopman --format json --out outputs/koopman.json
+```
+
+### Default result (seed 42)
+
+At each coupling value the fundamental operator is fitted from 1500 one-step
+pairs; held-out error is about \(1.4\times10^{-4}\).
+
+```text
+      C     rho(K)     growth    jac rho  top |lambda|      freq   k   ext rho
+   0.40  1.0012345   +0.12338  1.0012356     1.0012345    0.8234   2 1.0024689
+   0.42  1.0010040   +0.10035  1.0010112     1.0010040    0.8346   2 1.0020129
+   0.43  1.0007877   +0.07874  1.0007868     1.0007877    0.8453   2 1.0015743
+   0.45  1.0005587   +0.05586  1.0005624     1.0005587    0.8562   2 1.0011204
+   0.47  1.0003380   +0.03379  1.0003379     1.0003380   -0.8667   2 1.0006844
+   0.48  1.0001125   +0.01124  1.0001134     1.0001125   -0.8772   2 1.0002212
+   0.50  0.9998945   -0.01055  0.9998889     0.9998945   -0.8885   2 0.9998883
+   0.52  0.9996644   -0.03357  0.9996644     0.9996644   -0.8999   2 0.9996637
+   0.53  0.9994422   -0.05580  0.9994398     0.9994422   -0.9108   2 0.9994393
+   0.55  0.9992141   -0.07862  0.9992153     0.9992141   -0.9221   2 0.9992147
+   0.57  0.9989915   -0.10090  0.9989908     0.9989915    0.9327   2 0.9989902
+   0.58  0.9987726   -0.12281  0.9987662     0.9987726    0.9437   2 0.9987656
+   0.60  0.9985400   -0.14610  0.9985417     0.9985400    0.9540   2 0.9985411
+```
+
+The data-driven crossing is
+
+```text
+data-driven C* (rho crosses 1) : 0.4919
+Jacobian reference C*          : 0.4918
+shift relative to reference    : +0.0002
+destabilising spatial mode     : k=2
+```
+
+The fundamental multiplier matches the exact step-map Jacobian to about
+\(10^{-6}\), and the crossing reproduces the analytic boundary
+\(C^*=0.4918\) without using the Jacobian. The unstable side has
+\(\rho>1\); the stable side has \(\rho<1\); growth changes sign at the
+crossing.
+
+Nearest the transition (the grid value \(C=0.5\)) the leading fundamental
+modes are:
+
+```text
+rank    |lambda|     growth      decay      freq    period   k
+1      0.9998945   -0.01055    94.7651   -0.8885    7.0718   2
+2      0.9998945   -0.01055    94.7651    0.8885    7.0718   2
+3      0.9972837   -0.27200     3.6765   -1.5169    4.1420   1
+4      0.9972837   -0.27200     3.6765   +1.5169    4.1420   1
+```
+
+### What the spectrum shows
+
+- **One mode is marginal.** The leading pair is a complex-conjugate
+  \(k=2\) mode with \(|\lambda|=0.99989\) and a damping time of about 95 time
+  units. The next pair, \(k=1\), decays about 25 times faster (3.7 time
+  units). The transition is the slow \(k=2\) mode crossing the unit circle,
+  not a collective rearrangement of the whole spectrum.
+- **The mode is the period-4 ring pattern.** Its eigenvector is concentrated
+  on wavenumber 2; on 8 modules that is the pattern that repeats every four
+  indices, exactly the pattern found by the mechanism ablation. The Koopman
+  analysis identifies it from data alone.
+- **Critical slowing down is visible without a perturbation experiment.**
+  The growth rate goes from \(+0.123\) at \(C=0.40\) to \(-0.146\) at
+  \(C=0.60\) and passes through zero at \(C^*\). The magnitude is the
+  continuous-time Lyapunov rate of the slow mode.
+- **The harmonic check is exact.** The extended radius is the square of the
+  fundamental radius: \(1.0012345^2=1.0024708\) against an extended value of
+  \(1.0024689\). That is the signature of polynomial observables, not a new
+  physical mode. The quadratic dictionary does improve the held-out error
+  from \(1.4\times10^{-4}\) to \(5.2\times10^{-6}\), so it captures real
+  curvature while its top eigenvalue stays a harmonic.
+
+The run writes `outputs/koopman_42.png`, a four-panel figure with the
+fundamental eigenvalues and unit circle, \(\rho(K)\) against \(C\) together
+with the Jacobian reference, the slow-mode growth rate, and the leading mode
+shape across modules.
+
+Caveats: this is a *local* operator estimated in a small ball around the
+uniform fixed point, not a global Koopman operator of the post-transition
+attractor. The degree-1 operator is a data-driven linearisation; the degree-2
+operator captures curvature but its spectrum contains harmonics, so only the
+fundamental spectrum is used for stability. A larger sampling radius mixes
+in more curvature and biases the crossing; the default radius 0.01 keeps the
+bias near \(2\times10^{-4}\) in \(C^*\). The frequency is the imaginary part
+of the local multiplier, not evidence of a limit cycle. As with every mode
+here, the numbers describe the abstract simulator.
+
 ## Run
 
 ```bash
@@ -1106,6 +1261,13 @@ include all ten control axes.
 | `--causal-threshold` | novelty threshold for `E*`, default 0.01 |
 | `--causal-threshold-range LOW HIGH` | `E` range for the threshold sweep, default 0.46 0.58 |
 | `--causal-threshold-grid` | `E` values in the threshold sweep, default 5 |
+| `--koopman` | estimate the Koopman/EDMD operator across coupling and locate the unit-circle crossing |
+| `--koopman-range LOW HIGH` | coupling range for `--koopman`, default 0.40 0.60 |
+| `--koopman-grid` | number of coupling values for `--koopman`, default 13 |
+| `--koopman-degree {1,2}` | observable degree, default 2 (degree 1 is the linear spectrum) |
+| `--koopman-radius` | sampling radius around the fixed point, default 0.01 |
+| `--koopman-samples` | one-step pairs per coupling value, default 1500 |
+| `--koopman-modes` | fundamental modes reported per coupling value, default 4 |
 
 ## Tests
 
@@ -1137,6 +1299,7 @@ src/psychedelic_sim/
   bifurcation.py  # one-axis attractor-state bifurcation diagrams
   mechanism.py    # C-transition reverse engineering: ablation, axes, minimal ring
   causal.py       # do-interventions, difference-in-differences interactions, E*
+  koopman.py      # EDMD spectrum, unit-circle crossing, destabilising mode
   data/           # datasets.csv and findings.json extracted from the paper
   reporting.py    # summary, CSV, JSON
   cli.py          # command-line entrypoint

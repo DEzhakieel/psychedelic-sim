@@ -25,6 +25,17 @@ from .causal import (
 )
 from .dynamics import CognitiveDynamics
 from .experiment import ExperimentConfig, ExperimentResult, run_experiment
+from .koopman import (
+    KoopmanConfig,
+    KoopmanMode,
+    KoopmanResult,
+    KoopmanSpectrum,
+    build_observables,
+    fit_koopman,
+    format_koopman,
+    plot_koopman,
+    run_koopman,
+)
 from .literature import (
     PAPER_CITATION,
     PAPER_DOI,
@@ -92,6 +103,10 @@ __all__ = [
     "ExperimentConfig",
     "ExperimentResult",
     "Interaction",
+    "KoopmanConfig",
+    "KoopmanMode",
+    "KoopmanResult",
+    "KoopmanSpectrum",
     "MainEffect",
     "OBSERVABLES",
     "MechanismConfig",
@@ -118,11 +133,14 @@ __all__ = [
     "ThresholdCurve",
     "analyze_attractors",
     "association",
+    "build_observables",
     "build_roundtrip_schedule",
     "critical_coupling",
     "differentiation",
+    "fit_koopman",
     "format_bifurcation",
     "format_causal",
+    "format_koopman",
     "format_literature",
     "format_mechanism",
     "format_phenomenology",
@@ -136,11 +154,13 @@ __all__ = [
     "measure_recovery",
     "plot_bifurcation",
     "plot_causal",
+    "plot_koopman",
     "plot_mechanism",
     "plot_recovery",
     "run_bifurcation",
     "run_causal",
     "run_experiment",
+    "run_koopman",
     "run_mechanism",
     "run_recovery",
     "run_regime_map",
@@ -148,4 +168,4 @@ __all__ = [
     "trajectory_novelty",
 ]
 
-__version__ = "0.8.0"
+__version__ = "0.9.0"

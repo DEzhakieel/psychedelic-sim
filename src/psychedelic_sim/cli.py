@@ -20,6 +20,12 @@ from .causal import (
     run_causal,
 )
 from .experiment import ExperimentConfig, run_experiment
+from .koopman import (
+    KoopmanConfig,
+    format_koopman,
+    plot_koopman,
+    run_koopman,
+)
 from .literature import format_literature
 from .mechanism import (
     MechanismConfig,
@@ -52,6 +58,7 @@ from .reporting import (
     write_causal_json,
     write_csv,
     write_json,
+    write_koopman_json,
     write_mechanism_json,
     write_recovery_json,
     write_regime_map_json,
@@ -430,6 +437,53 @@ def build_parser() -> argparse.ArgumentParser:
         default=5,
         help="E values in the threshold sweep (default: 5)",
     )
+    parser.add_argument(
+        "--koopman",
+        action="store_true",
+        help=(
+            "estimate the Koopman/EDMD operator across coupling and locate"
+            " the mode that crosses the unit circle"
+        ),
+    )
+    parser.add_argument(
+        "--koopman-range",
+        type=float,
+        nargs=2,
+        default=(0.40, 0.60),
+        metavar=("LOW", "HIGH"),
+        help="coupling range for --koopman (default: 0.40 0.60)",
+    )
+    parser.add_argument(
+        "--koopman-grid",
+        type=int,
+        default=13,
+        help="number of coupling values for --koopman (default: 13)",
+    )
+    parser.add_argument(
+        "--koopman-degree",
+        type=int,
+        choices=(1, 2),
+        default=2,
+        help="observable degree for --koopman (default: 2)",
+    )
+    parser.add_argument(
+        "--koopman-radius",
+        type=float,
+        default=0.01,
+        help="sampling radius around the fixed point (default: 0.01)",
+    )
+    parser.add_argument(
+        "--koopman-samples",
+        type=int,
+        default=1500,
+        help="one-step pairs per coupling value (default: 1500)",
+    )
+    parser.add_argument(
+        "--koopman-modes",
+        type=int,
+        default=4,
+        help="fundamental modes reported per coupling value (default: 4)",
+    )
     return parser
 
 
@@ -768,6 +822,67 @@ def _run_causal(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_koopman(args: argparse.Namespace) -> int:
+    try:
+        low, high = args.koopman_range
+        config = KoopmanConfig(
+            low=low,
+            high=high,
+            grid=args.koopman_grid,
+            degree=args.koopman_degree,
+            radius=args.koopman_radius,
+            samples=args.koopman_samples,
+            seed=args.seed,
+            mode_count=args.koopman_modes,
+        )
+    except ValueError as exc:
+        raise SystemExit(f"error: {exc}") from exc
+
+    if not args.quiet:
+        print(
+            f"Estimating the Koopman operator from C={config.low:g}"
+            f" to {config.high:g} ({config.grid} values)...",
+            flush=True,
+        )
+
+    def progress(done: int, total: int, spectrum) -> None:
+        if not args.quiet:
+            top = spectrum.modes[0] if spectrum.modes else None
+            wavenumber = "-" if top is None else f"k={top.wavenumber}"
+            print(
+                f"  [{done:>3}/{total}] C={spectrum.c:.3f}"
+                f"  rho={spectrum.spectral_radius:.7f}"
+                f"  growth={spectrum.growth_rate:+.5f}"
+                f"  {wavenumber}",
+                flush=True,
+            )
+
+    result = run_koopman(config, progress=progress)
+
+    if not args.quiet:
+        print()
+        print(format_koopman(result))
+
+    output = args.out
+    if output is None and args.format == "json":
+        output = Path("outputs") / f"koopman_{args.seed}.json"
+    if output is not None:
+        if args.format == "csv":
+            raise SystemExit("error: --koopman supports summary/json, not csv")
+        path = write_koopman_json(result, output)
+        if not args.quiet:
+            print(f"\nWrote {path}")
+    figure_path = (
+        args.out.with_suffix(".png")
+        if args.out is not None
+        else Path("outputs") / f"koopman_{args.seed}.png"
+    )
+    figure = plot_koopman(result, figure_path)
+    if not args.quiet:
+        print(f"\nWrote {figure}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         try:
@@ -787,6 +902,7 @@ def main(argv: list[str] | None = None) -> int:
         "--bifurcation": args.bifurcation,
         "--mechanism": args.mechanism,
         "--causal": args.causal,
+        "--koopman": args.koopman,
     }
     if sum(bool(value) for value in quick_modes.values()) > 1:
         parser.error(
@@ -818,6 +934,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.causal:
         return _run_causal(args)
+
+    if args.koopman:
+        return _run_koopman(args)
 
     try:
         target = get_profile(args.profile).as_array()
