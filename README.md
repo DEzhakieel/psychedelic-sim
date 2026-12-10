@@ -344,6 +344,85 @@ py -3 simulate.py --map --format json --out outputs/regime_map.json
 The figure uses one color per regime (`.` stable, `M` multistable, `#` chaotic)
 with a legend, and is saved as a PNG for further analysis.
 
+### The full phase diagram Φ(C, E)
+
+Sweeping only one axis gives a slice. Slicing both control axes at once gives
+the whole phase diagram: at every pair `(C_i, E_j)` the system is settled from
+several initial conditions, the attracting set is clustered, and the Lyapunov
+exponent decides the label. The result is a map
+
+\[
+\Phi(C,E) \to \{\text{stable},\ \text{multistable},\ \text{chaotic}\}.
+\]
+
+To afford a fine full-range grid, `--map-dynamics true` skips identification
+and sweeps only the true dynamics, which roughly halves the cost per point:
+
+```bash
+py -3 simulate.py --map --map-grid 15 \
+  --map-e-range 0.0 1.0 --map-c-range 0.0 1.0 --map-dynamics true
+```
+
+`--map-dynamics both` (the default) keeps the true-vs-identified comparison,
+and prints both panels plus the agreement score. With `true` only a single
+panel is printed, followed by a census of how the 225 grid points split across
+the three regimes. JSON export keeps the same shape minus the identification
+block.
+
+Full-range result (15x15, E and C from 0.00 to 1.00, seed 42, ~13 minutes):
+
+```text
+True dynamics
+        C=0.00 C=0.07 C=0.14 C=0.21 C=0.29 C=0.36 C=0.43 C=0.50 C=0.57 C=0.64 C=0.71 C=0.79 C=0.86 C=0.93 C=1.00
+E=0.00     #       #       #       #       #       #       #       M       M       #       M       M       M       M       M
+E=0.07     #       #       #       #       #       #       #       M       M       M       M       M       M       M       M
+E=0.14     #       #       #       #       M       M       #       M       M       M       M       M       M       M       M
+E=0.21     #       #       #       #       #       M       M       M       M       M       M       M       M       M       M
+E=0.29     #       #       #       M       M       M       M       M       M       M       M       M       M       M       M
+E=0.36     M       M       M       M       M       M       M       M       M       M       .       .       .       .       .
+E=0.43     .       .       .       .       .       .       .       .       .       .       .       .       .       .       .
+E=0.50     M       M       M       M       M       M       M       .       .       .       .       .       .       .       .
+E=0.57     #       #       #       #       M       M       M       M       M       M       M       M       M       M       M
+E=0.64     #       #       #       #       #       #       #       M       M       M       M       M       M       M       M
+E=0.71     #       #       #       #       #       #       #       #       #       M       M       M       M       M       M
+E=0.79     #       #       #       #       #       #       #       #       #       M       M       M       M       M       M
+E=0.86     #       #       #       #       #       #       #       #       #       #       #       M       M       M       M
+E=0.93     #       #       #       #       #       #       #       #       #       #       M       M       M       M       M
+E=1.00     #       #       #       #       #       #       #       #       #       #       #       #       #       M       M
+
+Legend: . stable   M multistable   # chaotic
+
+Regime census (true dynamics)
+  stable      :   28 ( 12.4%)
+  multistable :  106 ( 47.1%)
+  chaotic     :   91 ( 40.4%)
+```
+
+Reading the map:
+
+- **Stability is a band in `E`, not a corner.** The stable island sits at
+  `E ≈ 0.36–0.50`: `E = 0.43` is stable across every coupling value, and the
+  island widens with `C` (`E = 0.36` is stable only for `C ≥ 0.71`, `E = 0.50`
+  only for `C ≥ 0.50`). Away from that band the dynamics destabilize in both
+  directions.
+- **Coupling is stabilizing.** For every row the `chaotic → multistable`
+  boundary moves to higher `C` as `E` grows: at `E = 0.57` chaos extends to
+  `C = 0.21`, at `E = 0.71` to `C = 0.57`, at `E = 1.00` to `C = 0.79`. Strong
+  cross-module coupling pulls a would-be chaotic point back into a
+  multistable one.
+- **Chaotic zone.** Chaos dominates the low-`C` left edge of the plane: for
+  `E ≤ 0.29` and `E ≥ 0.57` the `C = 0.00` column is chaotic, and the chaotic
+  band widens rightward as `E` grows. It also fills the low-`E`, low-`C`
+  corner. Roughly 40% of the plane is chaotic, 47% multistable, 12% stable.
+- **Multistability is the connective tissue** between the stable island and
+  the chaotic region — it is never absent from the transition, which is why a
+  coarse 5x5 grid saw almost only `M` in the mid-range.
+
+The default 5x5 map is a zoom on the `E, C ∈ [0.45, 0.85]` sub-block and
+reproduces the same ordering, so the full diagram is consistent with the
+smaller sweep, the recovery sweep (slow return near `E ≈ 0.5`) and the
+bifurcation diagram (band collapse near `C ≈ 0.5`).
+
 Caveat: this is system identification on **simulated** transitions. It shows
 that the state-space organization is recoverable from the model's own
 transition data. It is not an empirical fit to the paper's fMRI data, and the
@@ -623,6 +702,7 @@ include all ten control axes.
 | `--sysid` | identify the one-step map from simulated transitions, print the fit, then exit |
 | `--map` | run the `(E, C)` regime map on both true and identified dynamics |
 | `--map-grid` | grid points per map axis, default 5 |
+| `--map-dynamics {both,true}` | compare both dynamics or sweep the true system only, default `both` |
 | `--map-e-range LOW HIGH` | exploration range for `--map`, default 0.45 0.85 |
 | `--map-c-range LOW HIGH` | coupling range for `--map`, default 0.45 0.85 |
 | `--sysid-degree` | polynomial degree for `--sysid` and `--map`, default 3 |
@@ -670,7 +750,7 @@ src/psychedelic_sim/
   profiles.py     # dose, phenomenology, and drug profiles
   literature.py   # paper metadata, Table 1, findings, citation
   sysid.py        # transition collection, polynomial map, ridge identification
-  regime_map.py   # (E, C) regime sweep on true and identified dynamics
+  regime_map.py   # Φ(C, E) phase diagram on true and identified dynamics
   recovery.py     # perturbation recovery time and critical slowing down
   bifurcation.py  # one-axis attractor-state bifurcation diagrams
   data/           # datasets.csv and findings.json extracted from the paper

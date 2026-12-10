@@ -1,15 +1,21 @@
-"""Control-space regime maps for the true and identified dynamics.
+"""Control-space phase diagrams for the true and identified dynamics.
 
 Instead of inspecting single trajectories, this module sweeps a plane of the
-control space and classifies the attracting structure at every grid point.
-The same analysis is run on
+control space and classifies the attracting structure at every grid point,
+building the phase map
+
+    Phi(C, E) -> regime.
+
+By default the same analysis is run on
 
 * the hand-configured simulator ``F``, and
 * the polynomial map ``F_hat`` estimated from simulator transitions.
 
-The two grids can then be compared point by point. This turns the simulator
-into a data-generating process and tests whether the estimated state space
-preserves the qualitative organization of the true one.
+The two grids are then compared point by point. This turns the simulator into
+a data-generating process and tests whether the estimated state space preserves
+the qualitative organization of the true one. Setting
+``compare_identified=False`` skips identification entirely and sweeps only the
+true dynamics, which halves the cost for a fine full-range phase diagram.
 """
 
 from __future__ import annotations
@@ -71,6 +77,7 @@ class RegimeMapConfig:
     cluster_tolerance: float = 0.4
     chaos_threshold: float = 0.02
     seed: int = 42
+    compare_identified: bool = True
     sysid: SysIDConfig = field(
         default_factory=lambda: SysIDConfig(n_trajectories=200, steps=100, seed=0)
     )
@@ -119,10 +126,12 @@ class RegimePoint:
     c: float
     theta: np.ndarray
     true: AttractorAnalysis
-    estimated: AttractorAnalysis
+    estimated: AttractorAnalysis | None = None
 
     @property
-    def same_regime(self) -> bool:
+    def same_regime(self) -> bool | None:
+        if self.estimated is None:
+            return None
         return self.true.regime == self.estimated.regime
 
     def to_dict(self) -> dict:
@@ -131,16 +140,20 @@ class RegimePoint:
             "C": float(self.c),
             "theta": [float(value) for value in self.theta],
             "true": self.true.to_dict(),
-            "estimated": self.estimated.to_dict(),
-            "same_regime": bool(self.same_regime),
+            "estimated": (
+                None if self.estimated is None else self.estimated.to_dict()
+            ),
+            "same_regime": (
+                None if self.same_regime is None else bool(self.same_regime)
+            ),
         }
 
 
 @dataclass(frozen=True)
 class RegimeMapResult:
     config: RegimeMapConfig
-    identification: SysIDResult
     points: tuple[RegimePoint, ...]
+    identification: SysIDResult | None = None
 
     def _grid(self, attribute: str, source: str) -> np.ndarray:
         grid = np.empty(self.config.shape, dtype=object)
@@ -148,6 +161,10 @@ class RegimeMapResult:
             for column, c in enumerate(self.config.c_values):
                 point = self._point(e, c)
                 analysis = getattr(point, source)
+                if analysis is None:
+                    raise ValueError(
+                        f"source {source!r} was not computed for this map"
+                    )
                 grid[row, column] = getattr(analysis, attribute)
         return grid
 
@@ -178,21 +195,25 @@ class RegimeMapResult:
 
     @property
     def n_agree(self) -> int:
-        return sum(point.same_regime for point in self.points)
+        return sum(1 for point in self.points if point.same_regime is True)
 
     @property
-    def agreement(self) -> float:
-        return self.n_agree / self.n_points if self.n_points else 0.0
+    def agreement(self) -> float | None:
+        if self.identification is None or not self.n_points:
+            return None
+        return self.n_agree / self.n_points
 
     def confusion(self) -> dict[tuple[str, str], int]:
         counts: dict[tuple[str, str], int] = {}
         for point in self.points:
+            if point.estimated is None:
+                continue
             key = (point.true.regime, point.estimated.regime)
             counts[key] = counts.get(key, 0) + 1
         return counts
 
     def summary(self) -> dict:
-        return {
+        summary = {
             "config": {
                 "e_values": [float(value) for value in self.config.e_values],
                 "c_values": [float(value) for value in self.config.c_values],
@@ -205,21 +226,26 @@ class RegimeMapResult:
                 "chaos_threshold": float(self.config.chaos_threshold),
                 "seed": int(self.config.seed),
                 "base_params": [float(value) for value in self.config.base_params],
+                "compare_identified": bool(self.config.compare_identified),
             },
-            "identification": {
-                "degree": self.identification.report.degree,
-                "n_features": self.identification.report.n_features,
-                "train_size": self.identification.report.train_size,
-                "test_size": self.identification.report.test_size,
-                "one_step_rmse": self.identification.report.one_step_rmse,
-                "one_step_r2": self.identification.report.one_step_r2,
-                "increment_r2": self.identification.report.increment_r2,
-                "rollout_rmse": self.identification.report.rollout_rmse,
-            },
-            "agreement": float(self.agreement),
-            "n_agree": int(self.n_agree),
             "n_points": int(self.n_points),
-            "confusion": [
+            "grid": [point.to_dict() for point in self.points],
+        }
+        if self.identification is not None:
+            report = self.identification.report
+            summary["identification"] = {
+                "degree": report.degree,
+                "n_features": report.n_features,
+                "train_size": report.train_size,
+                "test_size": report.test_size,
+                "one_step_rmse": report.one_step_rmse,
+                "one_step_r2": report.one_step_r2,
+                "increment_r2": report.increment_r2,
+                "rollout_rmse": report.rollout_rmse,
+            }
+            summary["agreement"] = float(self.agreement)
+            summary["n_agree"] = int(self.n_agree)
+            summary["confusion"] = [
                 {
                     "true_regime": true_regime,
                     "estimated_regime": estimated_regime,
@@ -228,9 +254,8 @@ class RegimeMapResult:
                 for (true_regime, estimated_regime), count in sorted(
                     self.confusion().items()
                 )
-            ],
-            "grid": [point.to_dict() for point in self.points],
-        }
+            ]
+        return summary
 
 
 def _format_label_grid(
@@ -253,7 +278,6 @@ def _format_label_grid(
 
 def format_regime_map(result: RegimeMapResult) -> str:
     config = result.config
-    report = result.identification.report
     lines = [
         "Control-space regime map - (E, C) plane",
         "=" * 62,
@@ -263,43 +287,70 @@ def format_regime_map(result: RegimeMapResult) -> str:
     lines.extend(
         _format_label_grid(config, result.label_grid("true"), "True dynamics")
     )
-    lines.extend([""])
-    lines.extend(
-        _format_label_grid(
-            config, result.label_grid("estimated"), "Identified dynamics"
+    lines.append("")
+    if result.identification is not None:
+        report = result.identification.report
+        lines.extend(
+            _format_label_grid(
+                config, result.label_grid("estimated"), "Identified dynamics"
+            )
         )
-    )
-    lines.extend(
-        [
-            "",
-            "Legend: . stable   M multistable   # chaotic",
-            "",
-            "Identification",
-            f"  map degree      : {report.degree}",
-            f"  features        : {report.n_features}",
-            f"  one-step R^2    : {report.one_step_r2:.6f}",
-            f"  one-step RMSE   : {report.one_step_rmse:.6f}",
-            f"  increment R^2   : {report.increment_r2:.6f}",
-            f"  rollout RMSE    : {report.rollout_rmse:.6f}",
-            "",
-            f"Regime agreement : {result.n_agree}/{result.n_points}"
-            f" ({100.0 * result.agreement:.0f}%)",
-        ]
-    )
-    for (true_regime, estimated_regime), count in sorted(result.confusion().items()):
-        if true_regime == estimated_regime:
-            continue
-        lines.append(
-            f"  mismatch        : true={true_regime},"
-            f" estimated={estimated_regime} ({count})"
+        lines.extend(
+            [
+                "",
+                "Legend: . stable   M multistable   # chaotic",
+                "",
+                "Identification",
+                f"  map degree      : {report.degree}",
+                f"  features        : {report.n_features}",
+                f"  one-step R^2    : {report.one_step_r2:.6f}",
+                f"  one-step RMSE   : {report.one_step_rmse:.6f}",
+                f"  increment R^2   : {report.increment_r2:.6f}",
+                f"  rollout RMSE    : {report.rollout_rmse:.6f}",
+                "",
+                f"Regime agreement : {result.n_agree}/{result.n_points}"
+                f" ({100.0 * float(result.agreement):.0f}%)",
+            ]
         )
-    lines.extend(
-        [
-            "",
-            "The estimated map is fitted to simulated transitions, not to",
-            "empirical brain data. Regime labels are model-relative.",
-        ]
-    )
+        for (true_regime, estimated_regime), count in sorted(
+            result.confusion().items()
+        ):
+            if true_regime == estimated_regime:
+                continue
+            lines.append(
+                f"  mismatch        : true={true_regime},"
+                f" estimated={estimated_regime} ({count})"
+            )
+        lines.extend(
+            [
+                "",
+                "The estimated map is fitted to simulated transitions, not to",
+                "empirical brain data. Regime labels are model-relative.",
+            ]
+        )
+    else:
+        counts: dict[str, int] = {}
+        for point in result.points:
+            counts[point.true.regime] = counts.get(point.true.regime, 0) + 1
+        total = result.n_points
+        lines.extend(
+            [
+                "Legend: . stable   M multistable   # chaotic",
+                "",
+                "Regime census (true dynamics)",
+            ]
+        )
+        for name in REGIME_LABELS:
+            count = counts.get(name, 0)
+            share = 100.0 * count / total if total else 0.0
+            lines.append(f"  {name:<12}: {count:>4} ({share:5.1f}%)")
+        lines.extend(
+            [
+                "",
+                "Only the true dynamics were swept (identified comparison off).",
+                "Regime labels are model-relative.",
+            ]
+        )
     return "\n".join(lines)
 
 
@@ -314,35 +365,57 @@ def _regime_code_grid(result: RegimeMapResult, source: str) -> np.ndarray:
 
 
 def plot_regime_map(result: RegimeMapResult, path: str | Path) -> Path:
-    """Render the true and identified regime grids as a heatmap and save it."""
+    """Render the regime grid(s) as a heatmap and save it.
+
+    Two panels (true vs identified) are drawn by default. A true-only map
+    renders a single panel.
+    """
 
     true_grid = _regime_code_grid(result, "true")
-    estimated_grid = _regime_code_grid(result, "estimated")
+    has_estimate = result.identification is not None
+    estimated_grid = (
+        _regime_code_grid(result, "estimated") if has_estimate else None
+    )
     e_values = [float(value) for value in result.config.e_values]
     c_values = [float(value) for value in result.config.c_values]
     cmap = ListedColormap([REGIME_COLORS[name] for name in REGIME_LABELS])
 
-    figure, axes = plt.subplots(
-        nrows=1,
-        ncols=2,
-        figsize=(11.0, 4.6),
-        constrained_layout=True,
-    )
+    if has_estimate:
+        figure, axes = plt.subplots(
+            nrows=1,
+            ncols=2,
+            figsize=(11.0, 4.6),
+            constrained_layout=True,
+        )
+        panels = [
+            (axes[0], true_grid, "True dynamics"),
+            (axes[1], estimated_grid, "Identified dynamics"),
+        ]
+    else:
+        figure, single_axis = plt.subplots(
+            nrows=1,
+            ncols=1,
+            figsize=(6.6, 4.8),
+            constrained_layout=True,
+        )
+        axes = single_axis
+        panels = [(single_axis, true_grid, "True dynamics")]
+
     images = []
-    for ax, grid, title in (
-        (axes[0], true_grid, "True dynamics"),
-        (axes[1], estimated_grid, "Identified dynamics"),
-    ):
+    x_low, x_high = float(c_values[0]), float(c_values[-1])
+    y_low, y_high = float(e_values[0]), float(e_values[-1])
+    if x_low == x_high:
+        x_low -= 0.5
+        x_high += 0.5
+    if y_low == y_high:
+        y_low -= 0.5
+        y_high += 0.5
+    for ax, grid, title in panels:
         image = ax.imshow(
             grid,
             cmap=cmap,
             origin="lower",
-            extent=[
-                float(c_values[0]),
-                float(c_values[-1]),
-                float(e_values[0]),
-                float(e_values[-1]),
-            ],
+            extent=[x_low, x_high, y_low, y_high],
             vmin=0.0,
             vmax=len(REGIME_LABELS) - 1,
         )
@@ -370,10 +443,14 @@ def run_regime_map(
     dynamics: CognitiveDynamics | None = None,
     progress: ProgressCallback | None = None,
 ) -> RegimeMapResult:
-    """Identify the dynamics, then sweep the ``(E, C)`` plane on both maps."""
+    """Identify the dynamics (unless disabled), then sweep the ``(E, C)`` plane."""
 
     source = CognitiveDynamics() if dynamics is None else dynamics
-    identification = identify_dynamics(config.sysid, dynamics=source)
+    identification = (
+        identify_dynamics(config.sysid, dynamics=source)
+        if config.compare_identified
+        else None
+    )
     control = np.asarray(config.base_params, dtype=float)
     if len(control) != len(PARAMETER_NAMES):
         raise ValueError("base_params has the wrong length")
@@ -400,18 +477,20 @@ def run_regime_map(
                 cluster_tolerance=config.cluster_tolerance,
                 chaos_threshold=config.chaos_threshold,
             )
-            estimated_analysis = analyze_attractors(
-                identification.model,
-                theta,
-                initial_states=shared_initials,
-                seed=point_seed + 1,
-                dt=config.dt,
-                transient_steps=config.transient_steps,
-                lyapunov_steps=config.lyapunov_steps,
-                lyapunov_starts=config.lyapunov_starts,
-                cluster_tolerance=config.cluster_tolerance,
-                chaos_threshold=config.chaos_threshold,
-            )
+            estimated_analysis = None
+            if identification is not None:
+                estimated_analysis = analyze_attractors(
+                    identification.model,
+                    theta,
+                    initial_states=shared_initials,
+                    seed=point_seed + 1,
+                    dt=config.dt,
+                    transient_steps=config.transient_steps,
+                    lyapunov_steps=config.lyapunov_steps,
+                    lyapunov_starts=config.lyapunov_starts,
+                    cluster_tolerance=config.cluster_tolerance,
+                    chaos_threshold=config.chaos_threshold,
+                )
             point = RegimePoint(
                 e=float(e),
                 c=float(c),
@@ -425,6 +504,6 @@ def run_regime_map(
 
     return RegimeMapResult(
         config=config,
-        identification=identification,
         points=tuple(points),
+        identification=identification,
     )

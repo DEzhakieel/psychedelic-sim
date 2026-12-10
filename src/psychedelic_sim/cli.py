@@ -167,6 +167,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="grid points per axis for --map (default: 5)",
     )
     parser.add_argument(
+        "--map-dynamics",
+        choices=("both", "true"),
+        default="both",
+        help=(
+            "compare true and identified dynamics, or sweep the true system only"
+            " (default: both)"
+        ),
+    )
+    parser.add_argument(
         "--map-e-range",
         type=float,
         nargs=2,
@@ -335,25 +344,35 @@ def _run_map(args: argparse.Namespace) -> int:
             e_values=e_values,
             c_values=c_values,
             seed=args.seed,
+            compare_identified=args.map_dynamics == "both",
             sysid=SysIDConfig(degree=args.sysid_degree, seed=args.seed),
         )
     except ValueError as exc:
         raise SystemExit(f"error: {exc}") from exc
 
     if not args.quiet:
+        if config.compare_identified:
+            lead = (
+                f"Identifying dynamics ({config.sysid.n_trajectories}"
+                f" trajectories x {config.sysid.steps} steps)"
+            )
+        else:
+            lead = "Sweeping true dynamics only"
         print(
-            f"Identifying dynamics ({config.sysid.n_trajectories} trajectories"
-            f" x {config.sysid.steps} steps) and sweeping"
-            f" {len(e_values)}x{len(c_values)} grid points...",
+            f"{lead} over {len(e_values)}x{len(c_values)} grid points...",
             flush=True,
         )
 
     def progress(done: int, total: int, point) -> None:
         if not args.quiet:
+            estimated = (
+                ""
+                if point.estimated is None
+                else f"  estimated={point.estimated.regime}"
+            )
             print(
                 f"  [{done:>3}/{total}] E={point.e:.2f} C={point.c:.2f}"
-                f"  true={point.true.regime:<11}"
-                f"  estimated={point.estimated.regime}",
+                f"  true={point.true.regime:<11}{estimated}",
                 flush=True,
             )
 

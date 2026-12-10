@@ -29,6 +29,19 @@ def small_config() -> RegimeMapConfig:
     )
 
 
+def true_only_config() -> RegimeMapConfig:
+    return RegimeMapConfig(
+        e_values=(0.5, 0.8),
+        c_values=(0.5,),
+        n_starts=2,
+        transient_steps=5,
+        lyapunov_steps=4,
+        lyapunov_starts=1,
+        seed=11,
+        compare_identified=False,
+    )
+
+
 class TestRegimeMap(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -98,6 +111,57 @@ class TestRegimeMap(unittest.TestCase):
             RegimeMapConfig(n_starts=1)
         with self.assertRaises(ValueError):
             RegimeMapConfig(chaos_threshold=-0.1)
+
+
+class TestTrueOnlyRegimeMap(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.result = run_regime_map(true_only_config())
+
+    def test_skips_identification(self):
+        self.assertIsNone(self.result.identification)
+        self.assertIsNone(self.result.agreement)
+        self.assertEqual(self.result.confusion(), {})
+        for point in self.result.points:
+            self.assertIsNone(point.estimated)
+            self.assertIsNone(point.same_regime)
+
+    def test_true_grids_still_available(self):
+        self.assertEqual(self.result.label_grid("true").shape, (2, 1))
+        self.assertEqual(self.result.attractor_grid("true").shape, (2, 1))
+        self.assertEqual(self.result.lyapunov_grid("true").dtype.kind, "f")
+        with self.assertRaises(ValueError):
+            self.result.label_grid("estimated")
+
+    def test_summary_has_no_identification(self):
+        summary = self.result.summary()
+        self.assertFalse(summary["config"]["compare_identified"])
+        self.assertNotIn("identification", summary)
+        self.assertNotIn("agreement", summary)
+        self.assertEqual(len(summary["grid"]), 2)
+        self.assertIsNone(summary["grid"][0]["estimated"])
+        self.assertIsNone(summary["grid"][0]["same_regime"])
+
+    def test_format_single_panel_and_census(self):
+        text = format_regime_map(self.result)
+        self.assertIn("True dynamics", text)
+        self.assertNotIn("Identified dynamics", text)
+        self.assertIn("Regime census", text)
+        self.assertIn("Only the true dynamics were swept", text)
+
+    def test_plot_single_panel(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = plot_regime_map(self.result, Path(tmp) / "true_only.png")
+            self.assertTrue(path.exists())
+            self.assertEqual(path.suffix, ".png")
+
+    def test_json_export(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_regime_map_json(self.result, Path(tmp) / "true_map")
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(payload["n_points"], 2)
+            self.assertNotIn("identification", payload)
+            self.assertIsNone(payload["grid"][0]["estimated"])
 
 
 if __name__ == "__main__":
