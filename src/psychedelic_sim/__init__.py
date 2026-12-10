@@ -36,6 +36,14 @@ from .koopman import (
     plot_koopman,
     run_koopman,
 )
+from .information import (
+    InformationConfig,
+    InformationPoint,
+    InformationResult,
+    format_information,
+    plot_information,
+    run_information,
+)
 from .literature import (
     PAPER_CITATION,
     PAPER_DOI,
@@ -103,6 +111,9 @@ __all__ = [
     "ExperimentConfig",
     "ExperimentResult",
     "Interaction",
+    "InformationConfig",
+    "InformationPoint",
+    "InformationResult",
     "KoopmanConfig",
     "KoopmanMode",
     "KoopmanResult",
@@ -140,6 +151,7 @@ __all__ = [
     "fit_koopman",
     "format_bifurcation",
     "format_causal",
+    "format_information",
     "format_koopman",
     "format_literature",
     "format_mechanism",
@@ -154,12 +166,14 @@ __all__ = [
     "measure_recovery",
     "plot_bifurcation",
     "plot_causal",
+    "plot_information",
     "plot_koopman",
     "plot_mechanism",
     "plot_recovery",
     "run_bifurcation",
     "run_causal",
     "run_experiment",
+    "run_information",
     "run_koopman",
     "run_mechanism",
     "run_recovery",
@@ -168,4 +182,4 @@ __all__ = [
     "trajectory_novelty",
 ]
 
-__version__ = "0.9.0"
+__version__ = "0.10.0"

@@ -1111,6 +1111,93 @@ bias near \(2\times10^{-4}\) in \(C^*\). The frequency is the imaginary part
 of the local multiplier, not evidence of a limit cycle. As with every mode
 here, the numbers describe the abstract simulator.
 
+## Information flow across the transition
+
+The Koopman mode says which linear pattern destabilises. The information
+analysis asks a complementary question: how do modules share and transmit
+state information as coupling crosses `C*`?
+
+For each `C` the system is settled and a trajectory is sampled. From the
+trajectory it estimates pairwise mutual information `I(X_i; X_j)`, directed
+lagged information `I(X_i^t; X_j^{t+1})`, transfer entropy
+`TE_{i->j} = I(X_i^t; X_j^{t+1} | X_j^t)`, per-module entropy rate
+`H(X_j^{t+1}|X_j^t)`, total correlation, and simple graph summaries (local
+ring-neighbour MI vs non-local MI, contiguous-ring modularity, participation
+coefficient). Estimates use quantile binning in bits.
+
+```bash
+py -3 simulate.py --information
+py -3 simulate.py --information --info-range 0.40 0.60 --info-grid 9
+py -3 simulate.py --information --info-e 0.56        # dynamic regime scan
+py -3 simulate.py --information --format json --out outputs/information.json
+```
+
+The default scan uses `E=0.50`, so it crosses the same coupling boundary as
+the mechanism/Koopman analyses (`C* = 0.4918`).
+
+### Default result (seed 42, E=0.50)
+
+```text
+      C    meanMI   localMI  globalMI   balance        TC        TE     Hrate       Q    partic
+   0.40    1.7248    1.4393    1.8390    0.1219   18.1219    0.1549    0.4786 -0.0307    0.2100
+   0.43    1.7354    1.4285    1.8582    0.1307   18.1519    0.1523    0.4960 -0.0307    0.2097
+   0.45    1.7885    1.4444    1.9261    0.1429   18.3871    0.1517    0.5135 -0.0302    0.2081
+   0.47    1.8638    1.4419    2.0326    0.1700   18.5074    0.1532    0.5314 -0.0307    0.2092
+   0.50    1.3646    0.3546    1.7686    0.6660   17.7574    0.0891    0.5014 -0.0309    0.1873
+   0.53    1.2860    0.1141    1.7548    0.8779   17.7741    0.0904    0.4497 -0.0307    0.1741
+   0.55    1.4391    0.3374    1.8798    0.6956   18.1212    0.1005    0.4173 -0.0304    0.1845
+   0.57    1.5643    0.5714    1.9615    0.5488   18.3244    0.1035    0.3904 -0.0293    0.1908
+   0.60    1.6622    0.7437    2.0296    0.4636   18.4974    0.1026    0.3619 -0.0299    0.1962
+```
+
+Around the transition (`C=0.47` below, `C=0.50` above):
+
+```text
+mean MI      1.8638 -> 1.3646   (d = -0.4992)
+local MI     1.4419 -> 0.3546   (d = -1.0873)   # ring neighbours
+global MI    2.0326 -> 1.7686   (d = -0.2639)
+TE           0.1532 -> 0.0891   (d = -0.0640)
+entropy rate 0.5314 -> 0.5014   (d = -0.0300), then falls to 0.3619 by C=0.60
+```
+
+The MI matrix at `C=0.50` shows the period-4 phase structure (values in bits):
+
+```text
+            S     PE     SM     AT     AF     RF     EN     GI
+     S   3.000  0.366  2.586  0.359  3.000  0.366  2.586  0.359
+    PE   0.366  3.000  0.349  2.548  0.366  3.000  0.349  2.548
+    ...
+```
+
+Nodes separated by distance 2 or 4 share high MI (same phase of the period-4
+pattern), while adjacent nodes (distance 1) share little.
+
+### What the information structure shows
+
+- **The transition is an information-structure reorganisation, not a simple
+  local-to-global gain.** Below `C*` the attractor is the period-4 patterned
+  state: non-adjacent modules in the same phase carry high MI, adjacent
+  modules are weakly coupled. Crossing `C*` sharply reduces neighbour MI and
+  transfer entropy.
+- **Entropy rate falls after the transition.** As coupling increases past
+  `C*`, the next state becomes more predictable from the current one
+  (`0.531 -> 0.362`), consistent with the system moving toward a synchronised
+  fixed point.
+- **Integration is structured, not uniform.** The graph measures do not show
+  a clean modularity/community split (`Q` stays near zero for contiguous ring
+  partitions); the dominant structure is the dynamical phase pattern itself,
+  visible in the MI matrix.
+
+The run writes `outputs/information_42.png` (flow/graph/entropy-rate panels
+and an MI heatmap) and `outputs/information_42.json`.
+
+Caveats: MI/TE are finite-sample quantile-binned estimates (8 bins, 1200
+samples), so small values near fixed points are noisy. The default scan uses
+`E=0.50` to cross `C*`; with higher `E` (e.g. `--info-e 0.56`) the whole
+0.40–0.60 range stays in the dynamic patterned regime and `C*` moves upward.
+These are model-internal information measures, not empirical neural
+connectivity.
+
 ## Run
 
 ```bash
@@ -1268,6 +1355,13 @@ include all ten control axes.
 | `--koopman-radius` | sampling radius around the fixed point, default 0.01 |
 | `--koopman-samples` | one-step pairs per coupling value, default 1500 |
 | `--koopman-modes` | fundamental modes reported per coupling value, default 4 |
+| `--information` | measure MI, transfer entropy, entropy rate and graph structure across coupling |
+| `--info-range LOW HIGH` | coupling range for `--information`, default 0.40 0.60 |
+| `--info-grid` | number of coupling values for `--information`, default 9 |
+| `--info-samples` | trajectory samples per coupling value, default 1200 |
+| `--info-bins` | quantile bins for information estimates, default 8 |
+| `--info-settle` | settling steps before sampling, default 4000 |
+| `--info-e` | exploration level `E` during the information scan, default 0.50 (`-1` uses baseline) |
 
 ## Tests
 
@@ -1300,6 +1394,7 @@ src/psychedelic_sim/
   mechanism.py    # C-transition reverse engineering: ablation, axes, minimal ring
   causal.py       # do-interventions, difference-in-differences interactions, E*
   koopman.py      # EDMD spectrum, unit-circle crossing, destabilising mode
+  information.py  # MI, transfer entropy, entropy rate, graph structure
   data/           # datasets.csv and findings.json extracted from the paper
   reporting.py    # summary, CSV, JSON
   cli.py          # command-line entrypoint

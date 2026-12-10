@@ -26,6 +26,12 @@ from .koopman import (
     plot_koopman,
     run_koopman,
 )
+from .information import (
+    InformationConfig,
+    format_information,
+    plot_information,
+    run_information,
+)
 from .literature import format_literature
 from .mechanism import (
     MechanismConfig,
@@ -59,6 +65,7 @@ from .reporting import (
     write_csv,
     write_json,
     write_koopman_json,
+    write_information_json,
     write_mechanism_json,
     write_recovery_json,
     write_regime_map_json,
@@ -484,6 +491,52 @@ def build_parser() -> argparse.ArgumentParser:
         default=4,
         help="fundamental modes reported per coupling value (default: 4)",
     )
+    parser.add_argument(
+        "--information",
+        action="store_true",
+        help=(
+            "measure mutual information, transfer entropy, and graph structure"
+            " across the coupling transition"
+        ),
+    )
+    parser.add_argument(
+        "--info-range",
+        type=float,
+        nargs=2,
+        default=(0.40, 0.60),
+        metavar=("LOW", "HIGH"),
+        help="coupling range for --information (default: 0.40 0.60)",
+    )
+    parser.add_argument(
+        "--info-grid",
+        type=int,
+        default=9,
+        help="number of coupling values for --information (default: 9)",
+    )
+    parser.add_argument(
+        "--info-samples",
+        type=int,
+        default=1200,
+        help="trajectory samples per coupling value (default: 1200)",
+    )
+    parser.add_argument(
+        "--info-bins",
+        type=int,
+        default=8,
+        help="quantile bins for information estimates (default: 8)",
+    )
+    parser.add_argument(
+        "--info-settle",
+        type=int,
+        default=4000,
+        help="settling steps before sampling (default: 4000)",
+    )
+    parser.add_argument(
+        "--info-e",
+        type=float,
+        default=0.50,
+        help="exploration level E during the information scan (default: 0.50; use -1 for baseline)",
+    )
     return parser
 
 
@@ -883,6 +936,67 @@ def _run_koopman(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_information(args: argparse.Namespace) -> int:
+    try:
+        low, high = args.info_range
+        e_level = None if args.info_e is None or args.info_e < 0 else float(args.info_e)
+        config = InformationConfig(
+            low=low,
+            high=high,
+            grid=args.info_grid,
+            seed=args.seed,
+            sample_steps=args.info_samples,
+            bins=args.info_bins,
+            settle_steps=args.info_settle,
+            e_level=e_level,
+        )
+    except ValueError as exc:
+        raise SystemExit(f"error: {exc}") from exc
+
+    if not args.quiet:
+        print(
+            f"Measuring information flow from C={config.low:g}"
+            f" to {config.high:g} ({config.grid} values)...",
+            flush=True,
+        )
+
+    def progress(done: int, total: int, point) -> None:
+        if not args.quiet:
+            print(
+                f"  [{done:>3}/{total}] C={point.c:.3f}"
+                f"  MI={point.mean_mi:.4f}"
+                f"  TE={point.mean_transfer_entropy:.4f}"
+                f"  Hrate={point.mean_entropy_rate:.4f}"
+                f"  Q={point.modularity:.3f}",
+                flush=True,
+            )
+
+    result = run_information(config, progress=progress)
+
+    if not args.quiet:
+        print()
+        print(format_information(result))
+
+    output = args.out
+    if output is None and args.format == "json":
+        output = Path("outputs") / f"information_{args.seed}.json"
+    if output is not None:
+        if args.format == "csv":
+            raise SystemExit("error: --information supports summary/json, not csv")
+        path = write_information_json(result, output)
+        if not args.quiet:
+            print(f"\nWrote {path}")
+    figure_path = (
+        args.out.with_suffix(".png")
+        if args.out is not None
+        else Path("outputs") / f"information_{args.seed}.png"
+    )
+    figure = plot_information(result, figure_path)
+    if not args.quiet:
+        print(f"\nWrote {figure}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         try:
@@ -903,6 +1017,7 @@ def main(argv: list[str] | None = None) -> int:
         "--mechanism": args.mechanism,
         "--causal": args.causal,
         "--koopman": args.koopman,
+        "--information": args.information,
     }
     if sum(bool(value) for value in quick_modes.values()) > 1:
         parser.error(
@@ -937,6 +1052,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.koopman:
         return _run_koopman(args)
+
+    if args.information:
+        return _run_information(args)
 
     try:
         target = get_profile(args.profile).as_array()
