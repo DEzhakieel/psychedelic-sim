@@ -1,0 +1,24 @@
+#cloud-config
+# Minimal first-boot setup for the Always Free Ubuntu 24.04 VM.
+# The Python environment is created later by setup.sh so the install can be
+# inspected and repeated without rebuilding the instance.
+
+package_update: true
+package_upgrade: false
+
+packages:
+  - build-essential
+  - git
+  - htop
+  - libgomp1
+  - python3-pip
+  - python3-venv
+  - tmux
+
+swap:
+  filename: /swapfile
+  size: 4G
+  maxsize: 4G
+
+runcmd:
+  - [sh, -c, "echo ready > /home/ubuntu/CLOUD_INIT_DONE"]

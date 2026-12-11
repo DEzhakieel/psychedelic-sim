@@ -5,3 +5,8 @@ __pycache__/
 .pytest_cache/
 outputs/*
 !outputs/.gitkeep
+# Fitted results are small and are kept for reproducibility; raw plots and
+# exploratory outputs stay ignored.
+!outputs/fit/
+!outputs/fit/**
+artifacts/

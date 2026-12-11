@@ -21,6 +21,15 @@ from .causal import (
     run_causal,
 )
 from .experiment import ExperimentConfig, run_experiment
+from .fitting import (
+    FitConfig,
+    empirical_effects_from_rows,
+    fit_profiles,
+    format_fit,
+    load_feature_rows,
+    plot_fit,
+    write_fit_json,
+)
 from .koopman import (
     KoopmanConfig,
     format_koopman,
@@ -546,6 +555,85 @@ def build_parser() -> argparse.ArgumentParser:
         default=0.50,
         help="exploration level E during the information scan (default: 0.50; use -1 for baseline)",
     )
+    parser.add_argument(
+        "--fit",
+        action="store_true",
+        help=(
+            "fit the simulator's control axes to EEG effect sizes from a "
+            "feature table, then exit"
+        ),
+    )
+    parser.add_argument(
+        "--fit-input",
+        default="features/features.csv",
+        help="feature CSV produced by scripts/fetch_features.py",
+    )
+    parser.add_argument(
+        "--fit-out",
+        type=Path,
+        default=Path("outputs/fit"),
+        help="directory for fit.json and fit.png (default: outputs/fit)",
+    )
+    parser.add_argument(
+        "--fit-min-subjects",
+        type=int,
+        default=3,
+        help="minimum paired subjects per drug (default: 3)",
+    )
+    parser.add_argument(
+        "--fit-settle-steps",
+        type=int,
+        default=3000,
+        help="simulator settling steps per candidate (default: 3000)",
+    )
+    parser.add_argument(
+        "--fit-sample-steps",
+        type=int,
+        default=2000,
+        help="simulator sampling steps per candidate (default: 2000)",
+    )
+    parser.add_argument(
+        "--fit-n-baseline",
+        type=int,
+        default=6,
+        help="placebo simulations used for standardisation (default: 6)",
+    )
+    parser.add_argument(
+        "--fit-n-candidate",
+        type=int,
+        default=1,
+        help="simulations averaged per candidate point (default: 1)",
+    )
+    parser.add_argument(
+        "--fit-n-design",
+        type=int,
+        default=12,
+        help="control-vector draws used for the response scale (default: 12)",
+    )
+    parser.add_argument(
+        "--fit-baseline-noise",
+        type=float,
+        default=0.15,
+        help="stochastic N during fitting (default: 0.15)",
+    )
+    parser.add_argument(
+        "--fit-regularization",
+        type=float,
+        default=0.02,
+        help="prior pull toward the literature profile (default: 0.02)",
+    )
+    parser.add_argument(
+        "--fit-maxiter",
+        type=int,
+        default=40,
+        help="Powell iterations per start (default: 40)",
+    )
+    parser.add_argument(
+        "--fit-maxfev",
+        type=int,
+        default=120,
+        help="function evaluations per start (default: 120)",
+    )
     return parser
 
 
@@ -568,6 +656,59 @@ def _run_sysid(args: argparse.Namespace) -> int:
     except ValueError as exc:
         raise SystemExit(f"error: {exc}") from exc
     print(result.format())
+    return 0
+
+
+def _run_fit(args: argparse.Namespace) -> int:
+    source = Path(args.fit_input)
+    if not source.exists():
+        raise SystemExit(
+            f"error: feature table not found: {source}. "
+            "Run scripts/fetch_features.py first."
+        )
+    rows = load_feature_rows(source)
+    try:
+        effects = empirical_effects_from_rows(
+            rows, min_subjects=args.fit_min_subjects
+        )
+    except ValueError as exc:
+        raise SystemExit(f"error: {exc}") from exc
+    if not effects:
+        raise SystemExit(
+            "error: no drug has paired placebo/drug rows in the feature table"
+        )
+    config = FitConfig(
+        seed=args.seed,
+        settle_steps=args.fit_settle_steps,
+        sample_steps=args.fit_sample_steps,
+        n_baseline=args.fit_n_baseline,
+        n_candidate=args.fit_n_candidate,
+        n_design=args.fit_n_design,
+        baseline_noise=args.fit_baseline_noise,
+        regularization=args.fit_regularization,
+        maxiter=args.fit_maxiter,
+        maxfev=args.fit_maxfev,
+        min_subjects=args.fit_min_subjects,
+    )
+    if not args.quiet:
+        print(
+            f"Fitting {', '.join(sorted(effects))} from {source} "
+            f"(seed {config.seed})...",
+            flush=True,
+        )
+    try:
+        result = fit_profiles(
+            effects, config=config, input_path=str(source)
+        )
+    except ValueError as exc:
+        raise SystemExit(f"error: {exc}") from exc
+    print(format_fit(result))
+    destination = Path(args.fit_out)
+    json_path = write_fit_json(result, destination / "fit.json")
+    plot_path = plot_fit(result, destination / "fit.png")
+    if not args.quiet:
+        print(f"\nWrote {json_path}")
+        print(f"Wrote {plot_path}")
     return 0
 
 
@@ -1028,6 +1169,7 @@ def main(argv: list[str] | None = None) -> int:
         "--causal": args.causal,
         "--koopman": args.koopman,
         "--information": args.information,
+        "--fit": args.fit,
     }
     if sum(bool(value) for value in quick_modes.values()) > 1:
         parser.error(
@@ -1069,6 +1211,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.information:
         return _run_information(args)
+
+    if args.fit:
+        return _run_fit(args)
 
     try:
         target = get_profile(args.profile).as_array()

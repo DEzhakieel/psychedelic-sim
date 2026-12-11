@@ -51,6 +51,13 @@ spontaneous-EEG dataset (Zenodo), the inhaled-DMT natural-settings
 dataset (NeMAR), the DMT EEG-fMRI dataset (GitHub), and the psilocybin
 microdosing dataset (OSF).
 
+The psilocybin, DMT and ayahuasca datasets can be streamed and reduced to a
+scale-free feature table with `scripts/fetch_features.py`; those features can
+then be used to fit six of the ten control axes. See
+[Fit to real EEG](#fit-to-real-eeg-fit) and
+[`docs/fit_method.md`](docs/fit_method.md). LSD and mescaline remain
+unfitted and stay at their literature priors.
+
 Core cross-drug signature reported by the paper:
 
 - **Between network:** increased coupling between transmodal association
@@ -133,6 +140,44 @@ Findings (seed 42): the direction and ordering checks pass for all five
 drugs. Four of the five profile trajectories are dynamic; the mescaline
 control vector settles quickly (all information metrics 0,
 `dynamic=no`), so its row is flagged as non-dynamic.
+
+### Fit to real EEG (`--fit`)
+
+The optional fit replaces the interpretive profile values with values
+constrained by real drug-versus-placebo EEG effects. It is deliberately
+modest about what EEG can identify:
+
+- `scripts/fetch_features.py` streams one recording at a time from NEMAR or
+  Harvard Dataverse, computes nine scale-free features, appends a row to a
+  resumable CSV, and deletes the raw data unless `--keep-raw` is given.
+- The fit standardises each feature by the between-subject variability of the
+  placebo condition, standardises the simulator by its response over a design
+  of control vectors, and searches for the control vector whose effect
+  *pattern* best matches the empirical one.
+- Six axes are fitted when their feature is available (`P`, `E`, `C`, `A`,
+  `S`, `N`). `G`, `M`, `R` and `T` stay at the literature prior. Ayahuasca has
+  no time-domain features, so its `C` is also fixed.
+
+```bash
+python -m pip install -e ".[eeg]"
+python scripts/fetch_features.py --dataset all --output features/features.csv
+psychedelic-sim --fit --fit-input features/features.csv --fit-out outputs/fit
+```
+
+The fit writes `fit.json` (vectors, effects, gain, correlation, R²,
+identifiability) and `fit.png` (empirical versus simulated patterns). The
+search maximises the signed correlation between the two effect patterns, and
+R² is the squared correlation of the optimally scaled patterns. A near-zero R²
+with a negative correlation means the toy system produces the opposite
+pattern; this is reported rather than hidden. The fitted vectors are a
+correspondence result, not a pharmacological measurement. The full method,
+windows, weights and caveats are in
+[`docs/fit_method.md`](docs/fit_method.md).
+
+The committed `outputs/fit/` is the 16-subject ayahuasca run (ρ=0.94,
+R²=0.88); it is reproducible from the committed feature table without
+downloading the spectra. Running the NEMAR extraction adds psilocybin and DMT
+and replaces that artifact with the three-drug fit.
 
 ## State and parameters
 
@@ -1250,6 +1295,13 @@ py -3 -m pip install -e ".[dev]"
 psychedelic-sim
 ```
 
+Add the EEG extra when fetching or fitting real recordings (MNE is only
+needed for the NEMAR datasets):
+
+```bash
+py -3 -m pip install -e ".[eeg]"
+```
+
 Example with a shorter, faster analysis:
 
 ```bash
@@ -1402,6 +1454,12 @@ include all ten control axes.
 | `--info-bins` | quantile bins for information estimates, default 8 |
 | `--info-settle` | settling steps before sampling, default 4000 |
 | `--info-e` | exploration level `E` during the information scan, default 0.50 (`-1` uses baseline) |
+| `--fit` | fit control axes to EEG effect sizes and write `fit.json`/`fit.png`, then exit |
+| `--fit-input PATH` | feature table for `--fit`, default `features/features.csv` |
+| `--fit-out DIR` | output directory for `--fit`, default `outputs/fit` |
+| `--fit-min-subjects` | minimum paired subjects per drug, default 3 |
+| `--fit-sample-steps` | simulator samples per candidate, default 2000 |
+| `--fit-regularization` | prior pull toward the literature profile, default 0.02 |
 
 ## Tests
 
@@ -1436,17 +1494,26 @@ src/psychedelic_sim/
   causal.py       # do-interventions, difference-in-differences interactions, E*
   koopman.py      # EDMD spectrum, unit-circle crossing, destabilising mode
   information.py  # MI, transfer entropy, entropy rate, graph structure
+  eeg_features.py # scale-free EEG and simulator features
+  fitting.py      # regularised correspondence fit to EEG effect sizes
   data/           # datasets.csv and findings.json extracted from the paper; EEG_SOURCES.json for EEG/wave recording sources
   reporting.py    # summary, CSV, JSON
   cli.py          # command-line entrypoint
+scripts/
+  fetch_features.py  # stream NEMAR/Dataverse EEG, write a resumable feature CSV
+cloud/
+  oracle/            # Always Free provisioning and run scripts for the fit
 docs/
   references.md   # the paper's 67 references
+  fit_method.md   # EEG feature extraction and fitting method
 ```
 
 ## Disclaimer
 
 This is an artistic and computational metaphor. The drug-named profiles and
-parameter directions are inspired by the mega-analysis above, but the vector
-field is not fitted to measured brain data and does not model any real
-substance, medical condition, or clinical process. The parameters are knobs in
-a toy dynamical system, not measurements.
+parameter directions are inspired by the mega-analysis above. The optional
+`--fit` mode constrains six axes to measured EEG effect patterns, but that is
+a correspondence fit between scale-free descriptors, not a biophysical
+inversion. The vector field does not model any real substance, medical
+condition, or clinical process. The parameters are knobs in a toy dynamical
+system, not measurements.

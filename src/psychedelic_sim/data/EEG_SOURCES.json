@@ -1,5 +1,5 @@
 {
-  "source_note": "EEG/wave recordings related to classic psychedelics. These datasets are not bundled in the repository; each record lists where the data live. None of these files have been downloaded in this project.",
+  "source_note": "EEG/wave recordings related to classic psychedelics. These datasets are not bundled in the repository; each record lists where the data live. Raw recordings are never stored here: scripts/fetch_features.py streams one recording at a time and keeps only a compact scale-free feature table.",
   "datasets": [
     {
       "name": "PsiConnect",
@@ -15,7 +15,7 @@
       "sampling_rate_hz": 500,
       "license": "CC0-1.0",
       "size": "~936 GB (whole dataset, including MRI)",
-      "notes": "Baseline and 19 mg psilocybin sessions; EEG blocks are shorter than the MRI blocks."
+      "notes": "Baseline and 19 mg psilocybin sessions; EEG blocks are shorter than the MRI blocks. The block order differs across participants and sessions, so the fetcher selects the marked resting-state block rather than a fixed offset from recording onset."
     },
     {
       "name": "Acute Biphasic Effects of Ayahuasca",
@@ -27,11 +27,11 @@
       "tasks": ["baseline", "post25", "post50", "post75", "post100", "post125"],
       "n_subjects": 16,
       "n_recordings": null,
-      "channels": 62,
+      "channels": 63,
       "sampling_rate_hz": 500,
       "license": "CC-BY (per paper)",
-      "size": null,
-      "notes": "Ten-minute windows before each blood sample; baseline (T0) and post-ingestion windows."
+      "size": "~1.4 MB (deposited spectra)",
+      "notes": "Ten-minute windows before each blood sample; baseline (T0) and post-ingestion windows. The deposit contains FieldTrip spectra only (freqs_1-30Hz.mat, log10 power, 1-30 Hz), so time-domain features are unavailable."
     },
     {
       "name": "Increased signal diversity/complexity of spontaneous EEG, but not evoked EEG responses, in ketamine-induced psychedelic state in humans",

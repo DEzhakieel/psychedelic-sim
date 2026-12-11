@@ -31,7 +31,29 @@ from .causal import (
     trajectory_novelty,
 )
 from .dynamics import CognitiveDynamics
+from .eeg_features import (
+    AXIS_FEATURES,
+    FEATURE_NAMES,
+    FIXED_AXES,
+    FeatureSet,
+    baseline_parameters,
+    simulator_features,
+    spectral_shape,
+    timeseries_features,
+)
 from .experiment import ExperimentConfig, ExperimentResult, run_experiment
+from .fitting import (
+    EmpiricalEffect,
+    FitConfig,
+    FitDrugResult,
+    FitResult,
+    empirical_effects_from_rows,
+    fit_profiles,
+    format_fit,
+    load_feature_rows,
+    plot_fit,
+    write_fit_json,
+)
 from .koopman import (
     KoopmanConfig,
     KoopmanMode,
@@ -106,6 +128,7 @@ from .sysid import (
 )
 
 __all__ = [
+    "AXIS_FEATURES",
     "AttractorAnalysis",
     "BASELINE_PARAMETERS",
     "BifurcationConfig",
@@ -118,8 +141,15 @@ __all__ = [
     "CognitiveDynamics",
     "DRUG_PROFILES",
     "DoCell",
+    "EmpiricalEffect",
     "ExperimentConfig",
     "ExperimentResult",
+    "FEATURE_NAMES",
+    "FIXED_AXES",
+    "FeatureSet",
+    "FitConfig",
+    "FitDrugResult",
+    "FitResult",
     "Interaction",
     "InformationConfig",
     "InformationPoint",
@@ -155,14 +185,18 @@ __all__ = [
     "ThresholdCurve",
     "analyze_attractors",
     "association",
+    "baseline_parameters",
     "build_observables",
     "build_roundtrip_schedule",
     "critical_coupling",
     "differentiation",
+    "empirical_effects_from_rows",
     "fit_koopman",
+    "fit_profiles",
     "format_bifurcation",
     "format_brain",
     "format_causal",
+    "format_fit",
     "format_information",
     "format_koopman",
     "format_literature",
@@ -175,10 +209,12 @@ __all__ = [
     "intervention_cell",
     "load_datasets",
     "load_eeg_sources",
+    "load_feature_rows",
     "load_findings",
     "measure_recovery",
     "plot_bifurcation",
     "plot_causal",
+    "plot_fit",
     "plot_information",
     "plot_koopman",
     "plot_mechanism",
@@ -193,7 +229,11 @@ __all__ = [
     "run_recovery",
     "run_regime_map",
     "scan_association",
+    "simulator_features",
+    "spectral_shape",
+    "timeseries_features",
     "trajectory_novelty",
+    "write_fit_json",
 ]
 
-__version__ = "0.12.0"
+__version__ = "0.13.0"

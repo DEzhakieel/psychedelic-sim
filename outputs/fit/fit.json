@@ -1,0 +1,128 @@
+{
+  "input": "features\\features.csv",
+  "config": {
+    "seed": 42,
+    "dt": 0.01,
+    "settle_steps": 3000,
+    "sample_steps": 2000,
+    "n_baseline": 6,
+    "n_candidate": 1,
+    "baseline_noise": 0.15,
+    "n_design": 12,
+    "design_low": 0.15,
+    "design_high": 0.85,
+    "regularization": 0.02,
+    "maxiter": 40,
+    "maxfev": 120,
+    "min_subjects": 3
+  },
+  "drugs": [
+    {
+      "drug": "ayahuasca",
+      "prior": {
+        "P": 0.34,
+        "E": 0.7,
+        "R": 0.38,
+        "C": 0.36,
+        "A": 0.5,
+        "S": 0.45,
+        "G": 0.45,
+        "M": 0.45,
+        "T": 0.58,
+        "N": 0.0
+      },
+      "fitted": {
+        "P": 0.9996001959046897,
+        "E": 0.5780899077364218,
+        "R": 0.38,
+        "C": 0.36,
+        "A": 0.6109831646411367,
+        "S": 0.4523586709030604,
+        "G": 0.45,
+        "M": 0.45,
+        "T": 0.58,
+        "N": 0.11183932160312796
+      },
+      "identified_axes": [
+        "P",
+        "E",
+        "A",
+        "S",
+        "N"
+      ],
+      "fixed_axes": [
+        "R",
+        "C",
+        "G",
+        "M",
+        "T"
+      ],
+      "empirical_z": {
+        "spectral_entropy": -1.441982122218691,
+        "spectral_flatness": -0.46148716270767265,
+        "aperiodic_exponent": -0.22276556417570023,
+        "relative_low_power": -0.17547202904128276,
+        "relative_high_power": -1.063719226836997
+      },
+      "simulated_z": {
+        "spectral_entropy": -1.1797230251632822,
+        "spectral_flatness": -0.6855506526760085,
+        "aperiodic_exponent": 0.2693558353234362,
+        "relative_low_power": -0.024529549143206094,
+        "relative_high_power": -1.2658157866739446
+      },
+      "gain": 0.9539454027816495,
+      "correlation": 0.9404390867053297,
+      "r2": 0.8844256758031548,
+      "objective": 0.21186636094853284,
+      "n_subjects": 16,
+      "datasets": [
+        "doi:10.7910/DVN/VVE6QC"
+      ],
+      "identifiability": {
+        "P": 0.08036950295001155,
+        "E": 6.3428232970586444,
+        "A": 0.02327536771434774,
+        "S": 0.002567803613148373,
+        "N": 0.7174559657698104
+      },
+      "diagnostics": {
+        "spectral_entropy": {
+          "mean_delta": -0.146190280606875,
+          "mean_placebo": 0.44166640098750004,
+          "sd_placebo": 0.10138147925297494,
+          "scale": 0.10138147925297494,
+          "n": 16.0
+        },
+        "spectral_flatness": {
+          "mean_delta": -0.0226859624904375,
+          "mean_placebo": 0.066503976013125,
+          "sd_placebo": 0.049158382558970204,
+          "scale": 0.049158382558970204,
+          "n": 16.0
+        },
+        "aperiodic_exponent": {
+          "mean_delta": -0.13000907006249995,
+          "mean_placebo": 2.5802569445,
+          "sd_placebo": 0.5836138567627035,
+          "scale": 0.5836138567627035,
+          "n": 16.0
+        },
+        "relative_low_power": {
+          "mean_delta": -0.034486484577500004,
+          "mean_placebo": 0.134496325985625,
+          "sd_placebo": 0.1965355091972321,
+          "scale": 0.1965355091972321,
+          "n": 16.0
+        },
+        "relative_high_power": {
+          "mean_delta": -0.18528256501885,
+          "mean_placebo": 0.3151994927085625,
+          "sd_placebo": 0.1741837134690078,
+          "scale": 0.1741837134690078,
+          "n": 16.0
+        }
+      }
+    }
+  ]
+}
