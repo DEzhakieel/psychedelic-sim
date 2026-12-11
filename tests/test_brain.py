@@ -70,7 +70,7 @@ class TestBrain(unittest.TestCase):
             self.assertIn(drug.profile_name, text)
 
     def test_version(self):
-        self.assertEqual(psychedelic_sim.__version__, "0.11.0")
+        self.assertEqual(psychedelic_sim.__version__, "0.12.0")
 
 
 if __name__ == "__main__":

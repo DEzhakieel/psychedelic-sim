@@ -101,6 +101,16 @@ def load_findings() -> dict:
         return json.load(handle)
 
 
+@lru_cache(maxsize=1)
+def load_eeg_sources() -> tuple[dict, ...]:
+    """Load the EEG/wave dataset source records."""
+
+    resource = files("psychedelic_sim").joinpath("data/EEG_SOURCES.json")
+    with resource.open("r", encoding="utf-8") as handle:
+        data = json.load(handle)
+    return tuple(data["datasets"])
+
+
 def total_unique_participants() -> int:
     return sum(dataset.n_unique for dataset in load_datasets())
 
@@ -162,11 +172,15 @@ def format_literature() -> str:
             "  DMT (largest response) > LSD ~ psilocybin > mescaline;",
             "  ayahuasca is the most idiosyncratic profile.",
             "",
-            "References: docs/references.md (67 entries)",
-            (
-                "Caveat: mapping group-level fMRI effects onto the ten abstract "
-                "control axes is an interpretive analogy, not a fitted model."
-            ),
+            "EEG/wave recording sources (not bundled):",
         ]
+    )
+    for source in load_eeg_sources():
+        lines.append(f"  {source['name']}: {source['url']}")
+    lines.append("")
+    lines.append("References: docs/references.md (67 entries)")
+    lines.append(
+        "Caveat: mapping group-level fMRI effects onto the ten abstract "
+        "control axes is an interpretive analogy, not a fitted model."
     )
     return "\n".join(lines)

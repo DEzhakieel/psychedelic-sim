@@ -57,6 +57,7 @@ from .literature import (
     PAPER_SHORT,
     format_literature,
     load_datasets,
+    load_eeg_sources,
     load_findings,
 )
 from .mechanism import (
@@ -173,6 +174,7 @@ __all__ = [
     "identify_dynamics",
     "intervention_cell",
     "load_datasets",
+    "load_eeg_sources",
     "load_findings",
     "measure_recovery",
     "plot_bifurcation",
@@ -194,4 +196,4 @@ __all__ = [
     "trajectory_novelty",
 ]
 
-__version__ = "0.11.0"
+__version__ = "0.12.0"

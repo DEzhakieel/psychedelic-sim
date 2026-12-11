@@ -41,6 +41,16 @@ The extracted dataset table (11 datasets, 5 drugs, 3 continents, 5 countries,
 py -3 simulate.py --literature
 ```
 
+EEG/wave recordings related to classic psychedelics are not bundled in the
+repository. Their locations are recorded in
+`src/psychedelic_sim/data/EEG_SOURCES.json`; load them with
+`psychedelic_sim.literature.load_eeg_sources()`. The recorded datasets
+include PsiConnect (OpenNeuro `ds006110`), the ayahuasca
+`Acute Biphasic Effects` dataset (Harvard Dataverse), the ketamine
+spontaneous-EEG dataset (Zenodo), the inhaled-DMT natural-settings
+dataset (NeMAR), the DMT EEG-fMRI dataset (GitHub), and the psilocybin
+microdosing dataset (OSF).
+
 Core cross-drug signature reported by the paper:
 
 - **Between network:** increased coupling between transmodal association
@@ -1426,7 +1436,7 @@ src/psychedelic_sim/
   causal.py       # do-interventions, difference-in-differences interactions, E*
   koopman.py      # EDMD spectrum, unit-circle crossing, destabilising mode
   information.py  # MI, transfer entropy, entropy rate, graph structure
-  data/           # datasets.csv and findings.json extracted from the paper
+  data/           # datasets.csv and findings.json extracted from the paper; EEG_SOURCES.json for EEG/wave recording sources
   reporting.py    # summary, CSV, JSON
   cli.py          # command-line entrypoint
 docs/

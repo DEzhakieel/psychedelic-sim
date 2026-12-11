@@ -113,6 +113,18 @@ class TestLiterature(unittest.TestCase):
         self.assertIn("A_E_S_G_M_T_N", bridge)
         self.assertIn("ten abstract control axes", bridge["caveat"])
 
+    def test_eeg_sources_loaded(self):
+        from psychedelic_sim.literature import load_eeg_sources
+
+        sources = load_eeg_sources()
+        self.assertEqual(len(sources), 6)
+        names = {source["name"] for source in sources}
+        self.assertIn("PsiConnect", names)
+        self.assertIn("Acute Biphasic Effects of Ayahuasca", names)
+        for source in sources:
+            self.assertIn("url", source)
+            self.assertIn("drugs", source)
+
 
 if __name__ == "__main__":
     unittest.main()
