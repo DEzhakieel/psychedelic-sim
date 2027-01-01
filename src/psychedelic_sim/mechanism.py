@@ -1186,10 +1186,13 @@ def plot_mechanism(result: MechanismResult, path: str | Path) -> Path:
         )
     ablation_axis.set_xticks(positions)
     ablation_axis.set_xticklabels(
-        [item.target for item in leave_in], rotation=45, ha="right"
+        [item.target for item in leave_in],
+        rotation=35,
+        ha="right",
+        fontsize=8.5,
     )
     ablation_axis.set_ylabel("C*")
-    ablation_axis.set_title("Coupling only one module")
+    ablation_axis.set_title("Coupling restricted to one module")
     ablation_axis.grid(alpha=0.25, axis="y")
     ablation_axis.legend(fontsize=8)
 
@@ -1211,11 +1214,11 @@ def plot_mechanism(result: MechanismResult, path: str | Path) -> Path:
     sensitivity_axis.set_yticklabels([axes_labels[index] for index in order])
     sensitivity_axis.axvline(0.0, color="black", linewidth=0.8)
     sensitivity_axis.set_xlabel("shift of C* relative to baseline")
-    sensitivity_axis.set_title("Mechanism-axis intervention")
+    sensitivity_axis.set_title("Mechanism-axis interventions")
     sensitivity_axis.grid(alpha=0.25, axis="x")
 
     destination = Path(path)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    figure.savefig(destination, dpi=150)
+    figure.savefig(destination, dpi=160, bbox_inches="tight", pad_inches=0.12)
     plt.close(figure)
     return destination

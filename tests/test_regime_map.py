@@ -8,6 +8,7 @@ import numpy as np
 from psychedelic_sim.params import BASELINE_PARAMETERS, PARAMETER_NAMES
 from psychedelic_sim.regime_map import (
     RegimeMapConfig,
+    _cell_edges,
     format_regime_map,
     plot_regime_map,
     run_regime_map,
@@ -111,6 +112,27 @@ class TestRegimeMap(unittest.TestCase):
             RegimeMapConfig(n_starts=1)
         with self.assertRaises(ValueError):
             RegimeMapConfig(chaos_threshold=-0.1)
+
+
+class TestCellEdges(unittest.TestCase):
+    def test_regular_grid_edges_center_cells_on_coordinates(self):
+        values = [0.0, 0.5, 1.0]
+        edges = _cell_edges(values)
+        self.assertEqual(len(edges), len(values) + 1)
+        np.testing.assert_allclose(edges, [-0.25, 0.25, 0.75, 1.25])
+        np.testing.assert_allclose(0.5 * (edges[:-1] + edges[1:]), values)
+
+    def test_irregular_grid_uses_midpoint_boundaries(self):
+        values = [0.0, 0.1, 0.4, 1.0]
+        edges = _cell_edges(values)
+        np.testing.assert_allclose(edges, [-0.05, 0.05, 0.25, 0.70, 1.30])
+        self.assertTrue(np.all(np.diff(edges) > 0.0))
+        for value, low, high in zip(values, edges[:-1], edges[1:]):
+            self.assertGreater(value, low)
+            self.assertLess(value, high)
+
+    def test_single_coordinate_has_unit_width(self):
+        np.testing.assert_allclose(_cell_edges([0.7]), [0.2, 1.2])
 
 
 class TestTrueOnlyRegimeMap(unittest.TestCase):

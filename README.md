@@ -22,6 +22,103 @@ API. It is a hand-configured nonlinear system plus numerical diagnostics. A
 separate system-identification layer fits the one-step transition map from
 simulated data; that layer is ridge regression, not neural-network training.
 
+## Visual overview
+
+```mermaid
+flowchart TD
+    subgraph DATA ["EEG evidence (streamed, not bundled)"]
+        A["Ayahuasca, DMT and psilocybin recordings"] --> B["Scale-free feature extraction"]
+        B --> C["features/features.csv"]
+    end
+
+    subgraph MODEL ["Abstract dynamical system"]
+        M["8-process ring simulator<br/>10 latent control axes"] --> R["Sweep the (E, C) plane"]
+        M --> D["Dynamical diagnostics"]
+    end
+
+    C --> F["Regularized correspondence fit<br/>free axes: P, E, C, A, S, N"]
+    M --> F
+    F --> V["Fitted control vectors"]
+    R --> G["Regime map"]
+    D --> T["Bifurcation, recovery, mechanism,<br/>causality, Koopman, information"]
+    V --> I["Interpretation: correspondence, not pharmacology"]
+    G --> I
+```
+
+### EEG correspondence fit
+
+![Ayahuasca fit: empirical versus simulator effects and prior-to-fitted controls](docs/figures/fit.png)
+
+The committed run uses the 16-subject ayahuasca dataset (ρ = 0.94, R² = 0.88).
+The left panel compares empirical EEG effects with the scaled simulator
+effects; the right panel shows the literature prior and the fitted control
+vector, marking EEG-constrained axes in red and fixed axes in grey. Psilocybin
+and DMT are added when the NEMAR extraction runs on the VM.
+
+### Control-space regime map Φ(C, E)
+
+![Regime map over the full (E, C) plane: stable, multistable and chaotic regions](docs/figures/regime_map.png)
+
+Full 15×15 sweep of the true dynamics (seed 42): each cell is labelled stable,
+multistable, or chaotic from multi-start attractor analysis and the largest
+Lyapunov exponent. The stable island forms a band around `E ≈ 0.36–0.50`, and
+stronger coupling `C` pushes the chaotic region back toward multistability.
+
+<details>
+<summary><b>More dynamical diagnostics</b> — recovery, bifurcation, mechanism, causality, Koopman, information</summary>
+
+<br>
+
+**Critical slowing down**
+
+![Recovery time and fraction recovered as exploration E varies](docs/figures/recovery.png)
+
+Recovery time after a perturbation δ = 0.1 along exploration `E`. Near
+`E = 0.50` recovery slows by 18.5× before the dynamics stop returning.
+
+**Bifurcation diagram**
+
+![Bifurcation diagram of attractor observable S versus coupling C](docs/figures/bifurcation.png)
+
+Attractor observable `S` sampled across coupling `C` (four branches per value,
+median overlaid). Broad scatter marks oscillatory or chaotic attractors; the
+branches collapse to one smooth fixed-point branch at higher coupling.
+
+**Mechanism of the association transition**
+
+![Association transition, single-module coupling ablations, and mechanism-axis interventions](docs/figures/mechanism.png)
+
+The 8-module system and 4-module reconstruction both synchronize near the
+linear boundary `C* = 0.4918`. Restricting coupling to one module moves the
+transition to lower `C*` but never removes it; freezing single mechanism axes
+shifts `C*` by varying amounts.
+
+**Causal interventions**
+
+![Novelty thresholds, coupling-by-exploration association, difference-in-differences, and E* thresholds](docs/figures/causal.png)
+
+Sweeping `E` at fixed `C` and `R` shows novelty appearing at an exploration
+threshold; difference-in-differences contrasts quantify the coupling,
+recurrence and exploration interactions.
+
+**Koopman spectrum**
+
+![EDMD spectrum, unit-circle crossing, slow-mode growth, and period-4 destabilizing mode](docs/figures/koopman.png)
+
+Extended dynamic mode decomposition locates the unit-circle crossing at
+`C* ≈ 0.4919` without using the Jacobian, matching the linear reference
+`C* = 0.4918`; the destabilizing mode is the period-4 ring pattern.
+
+**Information flow**
+
+![Information flow, integration/segregation, predictability, and mutual-information matrix](docs/figures/information.png)
+
+Mutual information, transfer entropy and graph measures across the coupling
+transition, plus the MI matrix at `C = 0.50` showing the period-4 phase
+structure.
+
+</details>
+
 ## Empirical grounding
 
 The qualitative structure and the drug-named profiles are anchored in a
@@ -165,7 +262,8 @@ psychedelic-sim --fit --fit-input features/features.csv --fit-out outputs/fit
 ```
 
 The fit writes `fit.json` (vectors, effects, gain, correlation, R²,
-identifiability) and `fit.png` (empirical versus simulated patterns). The
+identifiability) and `fit.png` (empirical versus simulated effect patterns and
+the prior-to-fitted control vector). The
 search maximises the signed correlation between the two effect patterns, and
 R² is the squared correlation of the optimally scaled patterns. A near-zero R²
 with a negative correlation means the toy system produces the opposite
@@ -1504,6 +1602,7 @@ scripts/
 cloud/
   oracle/            # Always Free provisioning and run scripts for the fit
 docs/
+  figures/        # curated README figures
   references.md   # the paper's 67 references
   fit_method.md   # EEG feature extraction and fitting method
 ```

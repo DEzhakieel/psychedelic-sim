@@ -505,10 +505,18 @@ def plot_recovery(result: RecoveryResult, path: str | Path) -> Path:
     )
 
     tau_axis, fraction_axis = axes
-    tau_axis.plot(values, tau, marker="o", color="#1f77b4", label="tau (threshold)")
-    tau_axis.set_ylabel("recovery time tau")
+    tau_axis.plot(
+        values,
+        tau,
+        marker="o",
+        markersize=5.5,
+        linewidth=1.8,
+        color="#1f77b4",
+        label="recovery time \u03c4",
+    )
+    tau_axis.set_ylabel("recovery time \u03c4")
     tau_axis.set_title(
-        f"Critical slowing down: recovery after delta={config.perturb:g}"
+        f"Critical slowing down: recovery after perturbation \u03b4={config.perturb:g}"
     )
     tau_axis.grid(alpha=0.25)
 
@@ -524,29 +532,46 @@ def plot_recovery(result: RecoveryResult, path: str | Path) -> Path:
     factor = result.slowing_factor()
     if factor is not None:
         tau_axis.text(
-            0.02,
+            0.98,
             0.95,
-            f"slowing factor {factor:.2f}x",
+            f"slowing factor {factor:.2f}\u00d7",
             transform=tau_axis.transAxes,
+            ha="right",
             va="top",
             fontsize=9,
+            bbox=dict(
+                boxstyle="round,pad=0.35",
+                facecolor="white",
+                edgecolor="#cfcfcf",
+                alpha=0.95,
+            ),
         )
-    tau_axis.legend(loc="upper left", fontsize=8)
+    tau_axis.legend(loc="upper left", fontsize=8, framealpha=0.95)
 
-    fraction_axis.bar(
+    bars = fraction_axis.bar(
         values,
         fractions,
         width=0.6 * (values[1] - values[0]) if len(values) > 1 else 0.1,
         color="#2ca02c",
-        alpha=0.7,
+        alpha=0.78,
     )
-    fraction_axis.set_ylim(0.0, 1.05)
-    fraction_axis.set_ylabel("recovered")
+    bar_labels = [
+        f"{value:.2f}" if np.isfinite(value) else "" for value in fractions
+    ]
+    fraction_axis.bar_label(
+        bars,
+        labels=bar_labels,
+        padding=2,
+        fontsize=7.5,
+        color="#2f5d2f",
+    )
+    fraction_axis.set_ylim(0.0, 1.16)
+    fraction_axis.set_ylabel("fraction recovered")
     fraction_axis.set_xlabel(f"{config.axis} (control axis)")
     fraction_axis.grid(alpha=0.25, axis="y")
 
     destination = Path(path)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    figure.savefig(destination, dpi=150)
+    figure.savefig(destination, dpi=160, bbox_inches="tight", pad_inches=0.1)
     plt.close(figure)
     return destination

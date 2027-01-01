@@ -32,7 +32,8 @@ if not os.environ.get("MPLBACKEND"):
     matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
-from matplotlib.colors import ListedColormap
+from matplotlib.colors import BoundaryNorm, ListedColormap
+from matplotlib.ticker import FormatStrFormatter, MaxNLocator
 
 import numpy as np
 
@@ -364,8 +365,20 @@ def _regime_code_grid(result: RegimeMapResult, source: str) -> np.ndarray:
     )
 
 
+def _cell_edges(values: list[float]) -> np.ndarray:
+    """Return pcolormesh cell boundaries midway between adjacent coordinates."""
+
+    coordinates = np.asarray(values, dtype=float)
+    if coordinates.size == 1:
+        return np.array([coordinates[0] - 0.5, coordinates[0] + 0.5])
+    midpoints = 0.5 * (coordinates[:-1] + coordinates[1:])
+    first = coordinates[0] - (midpoints[0] - coordinates[0])
+    last = coordinates[-1] + (coordinates[-1] - midpoints[-1])
+    return np.concatenate(([first], midpoints, [last]))
+
+
 def plot_regime_map(result: RegimeMapResult, path: str | Path) -> Path:
-    """Render the regime grid(s) as a heatmap and save it.
+    """Render the regime grid(s) as a discrete heatmap and save it.
 
     Two panels (true vs identified) are drawn by default. A true-only map
     renders a single panel.
@@ -378,61 +391,79 @@ def plot_regime_map(result: RegimeMapResult, path: str | Path) -> Path:
     )
     e_values = [float(value) for value in result.config.e_values]
     c_values = [float(value) for value in result.config.c_values]
+    c_edges = _cell_edges(c_values)
+    e_edges = _cell_edges(e_values)
     cmap = ListedColormap([REGIME_COLORS[name] for name in REGIME_LABELS])
+    norm = BoundaryNorm(np.arange(-0.5, len(REGIME_LABELS), 1.0), cmap.N)
 
     if has_estimate:
         figure, axes = plt.subplots(
             nrows=1,
             ncols=2,
-            figsize=(11.0, 4.6),
+            figsize=(11.5, 4.8),
             constrained_layout=True,
+            sharey=True,
+        )
+        agreement = (
+            f" ({100.0 * float(result.agreement):.0f}% agreement)"
+            if result.agreement is not None
+            else ""
         )
         panels = [
             (axes[0], true_grid, "True dynamics"),
-            (axes[1], estimated_grid, "Identified dynamics"),
+            (axes[1], estimated_grid, f"Identified dynamics{agreement}"),
         ]
     else:
         figure, single_axis = plt.subplots(
             nrows=1,
             ncols=1,
-            figsize=(6.6, 4.8),
+            figsize=(6.8, 5.2),
             constrained_layout=True,
         )
         axes = single_axis
         panels = [(single_axis, true_grid, "True dynamics")]
 
-    images = []
-    x_low, x_high = float(c_values[0]), float(c_values[-1])
-    y_low, y_high = float(e_values[0]), float(e_values[-1])
-    if x_low == x_high:
-        x_low -= 0.5
-        x_high += 0.5
-    if y_low == y_high:
-        y_low -= 0.5
-        y_high += 0.5
-    for ax, grid, title in panels:
-        image = ax.imshow(
+    image = None
+    for panel_index, (ax, grid, title) in enumerate(panels):
+        image = ax.pcolormesh(
+            c_edges,
+            e_edges,
             grid,
             cmap=cmap,
-            origin="lower",
-            extent=[x_low, x_high, y_low, y_high],
-            vmin=0.0,
-            vmax=len(REGIME_LABELS) - 1,
+            norm=norm,
+            shading="flat",
+            edgecolors="white",
+            linewidth=0.5,
         )
-        images.append(image)
-        ax.set_title(title)
-        ax.set_xlabel("C (cross-module coupling)")
-        ax.set_ylabel("E (exploration)")
-        ax.set_xticks(range(len(c_values)))
-        ax.set_xticklabels([f"C={c:.2f}" for c in c_values])
-        ax.set_yticks(range(len(e_values)))
-        ax.set_yticklabels([f"E={e:.2f}" for e in e_values])
-        ax.grid(which="both", color="white", alpha=0.25, linewidth=0.5)
+        ax.set_title(title, fontsize=11)
+        ax.set_xlabel("Cross-module coupling $C$")
+        if not has_estimate or panel_index == 0:
+            ax.set_ylabel("Exploration $E$")
+        ax.xaxis.set_major_locator(MaxNLocator(nbins=6, steps=[1, 2, 2.5, 5, 10]))
+        ax.yaxis.set_major_locator(MaxNLocator(nbins=6, steps=[1, 2, 2.5, 5, 10]))
+        ax.xaxis.set_major_formatter(FormatStrFormatter("%.2f"))
+        ax.yaxis.set_major_formatter(FormatStrFormatter("%.2f"))
+        ax.set_xlim(c_edges[0], c_edges[-1])
+        ax.set_ylim(e_edges[0], e_edges[-1])
+        ax.set_aspect("equal", adjustable="box")
+        ax.tick_params(labelsize=8.5)
 
-    figure.colorbar(images[0], ax=axes, ticks=[0, 1, 2], label="regime")
+    assert image is not None
+    colorbar = figure.colorbar(
+        image,
+        ax=axes,
+        ticks=list(range(len(REGIME_LABELS))),
+        fraction=0.04 if has_estimate else 0.055,
+        pad=0.02,
+        shrink=0.9,
+    )
+    colorbar.ax.set_yticklabels([label.capitalize() for label in REGIME_LABELS])
+    colorbar.ax.tick_params(labelsize=8.5)
+    colorbar.set_label("Attractor regime", fontsize=9)
+
     destination = Path(path)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    figure.savefig(destination, dpi=150)
+    figure.savefig(destination, dpi=160, bbox_inches="tight", pad_inches=0.08)
     plt.close(figure)
     return destination
 

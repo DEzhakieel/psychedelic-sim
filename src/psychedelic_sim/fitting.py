@@ -22,6 +22,7 @@ from __future__ import annotations
 import csv
 import json
 import math
+import textwrap
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Mapping, Sequence
@@ -743,46 +744,205 @@ def write_fit_json(result: FitResult, path: str | Path) -> Path:
     return destination
 
 
+def _feature_display_name(name: str) -> str:
+    return textwrap.fill(name.replace("_", " "), width=14)
+
+
 def plot_fit(result: FitResult, path: str | Path) -> Path:
+    """Draw the empirical effect pattern and the fitted control vector."""
+
     drugs = list(result.drugs)
     if not drugs:
         raise ValueError("no fit results to plot")
+
     figure, axes_grid = plt.subplots(
-        len(drugs), 1, figsize=(11.0, 3.2 * len(drugs)), constrained_layout=True
+        len(drugs),
+        2,
+        figsize=(13.2, 4.6 * len(drugs)),
+        constrained_layout=True,
+        gridspec_kw={"width_ratios": [1.35, 1.0]},
+        squeeze=False,
     )
-    if len(drugs) == 1:
-        axes_grid = [axes_grid]
-    for axis, drug in zip(axes_grid, drugs):
+
+    empirical_color = "#3b6ea5"
+    simulated_color = "#d9793b"
+    fitted_color = "#b8323c"
+    prior_color = "#666666"
+    fixed_color = "#8f8f8f"
+
+    for row, drug in enumerate(drugs):
+        effect_axis, control_axis = axes_grid[row]
+
         names = list(drug.empirical_z)
+        labels = [_feature_display_name(name) for name in names]
+        empirical = np.asarray(
+            [drug.empirical_z[name] for name in names], dtype=float
+        )
+        simulated = np.asarray(
+            [drug.gain * drug.simulated_z[name] for name in names], dtype=float
+        )
         positions = np.arange(len(names))
-        width = 0.38
-        axis.bar(
-            positions - width / 2,
-            [drug.empirical_z[name] for name in names],
+        width = 0.36
+        empirical_bars = effect_axis.bar(
+            positions - width / 2.0,
+            empirical,
             width,
-            label="empirical",
-            color="#1f77b4",
+            label="EEG effect (empirical)",
+            color=empirical_color,
+            edgecolor="white",
+            linewidth=0.6,
         )
-        axis.bar(
-            positions + width / 2,
-            [drug.gain * drug.simulated_z[name] for name in names],
+        simulated_bars = effect_axis.bar(
+            positions + width / 2.0,
+            simulated,
             width,
-            label=f"simulated (gain {drug.gain:.2f})",
-            color="#d62728",
+            label=f"simulator effect (gain {drug.gain:.2f})",
+            color=simulated_color,
+            edgecolor="white",
+            linewidth=0.6,
         )
-        axis.axhline(0.0, color="black", linewidth=0.8)
-        axis.set_xticks(positions)
-        axis.set_xticklabels(names, rotation=35, ha="right")
-        axis.set_ylabel("standardised effect (z)")
-        axis.set_title(
-            f"{drug.drug}: R2={drug.r2:.3f}, corr={drug.correlation:.2f}, "
-            f"gain={drug.gain:.2f}, "
-            f"fitted {', '.join(drug.identified_axes) or 'none'}"
+        for bars, values, color in (
+            (empirical_bars, empirical, empirical_color),
+            (simulated_bars, simulated, simulated_color),
+        ):
+            for bar, value in zip(bars, values):
+                effect_axis.annotate(
+                    f"{value:+.2f}",
+                    (bar.get_x() + bar.get_width() / 2.0, value),
+                    xytext=(0.0, 3.5 if value >= 0.0 else -3.5),
+                    textcoords="offset points",
+                    ha="center",
+                    va="bottom" if value >= 0.0 else "top",
+                    fontsize=7,
+                    color=color,
+                )
+        effect_axis.axhline(0.0, color="#333333", linewidth=0.8)
+        low = min(0.0, float(empirical.min()), float(simulated.min()))
+        high = max(0.0, float(empirical.max()), float(simulated.max()))
+        span = max(high - low, 1e-6)
+        effect_axis.set_ylim(low - 0.20 * span, high + 0.22 * span)
+        effect_axis.set_xticks(positions)
+        effect_axis.set_xticklabels(labels, fontsize=8.5)
+        effect_axis.set_ylabel("standardised effect (z)")
+        effect_axis.grid(axis="y", alpha=0.22, linewidth=0.6)
+        effect_axis.set_axisbelow(True)
+        effect_axis.legend(
+            loc="best",
+            fontsize=8,
+            frameon=True,
+            framealpha=0.92,
+            edgecolor="#d0d0d0",
         )
-        axis.grid(axis="y", alpha=0.25)
-        axis.legend(fontsize=8)
+        effect_axis.set_title(
+            f"{drug.drug} (n={drug.n_subjects})   "
+            f"\u03c1 = {drug.correlation:.2f}   R\u00b2 = {drug.r2:.3f}   "
+            f"gain = {drug.gain:.2f}",
+            loc="left",
+            fontsize=10.5,
+            fontweight="bold",
+        )
+
+        axis_names = list(PARAMETER_NAMES)
+        x_positions = np.arange(len(axis_names))
+        prior_values = np.asarray(
+            [drug.prior[name] for name in axis_names], dtype=float
+        )
+        fitted_values = np.asarray(
+            [drug.fitted[name] for name in axis_names], dtype=float
+        )
+        identified = set(drug.identified_axes)
+        for position, name, prior_value, fitted_value in zip(
+            x_positions, axis_names, prior_values, fitted_values
+        ):
+            if name in identified:
+                control_axis.vlines(
+                    position,
+                    prior_value,
+                    fitted_value,
+                    color=fitted_color,
+                    alpha=0.5,
+                    linewidth=2.0,
+                    zorder=1,
+                )
+        control_axis.plot(
+            x_positions,
+            prior_values,
+            linestyle="none",
+            marker="o",
+            markersize=7.5,
+            markerfacecolor="white",
+            markeredgecolor=prior_color,
+            markeredgewidth=1.4,
+            label="prior",
+            zorder=3,
+        )
+        identified_mask = [name in identified for name in axis_names]
+        identified_positions = x_positions[identified_mask]
+        identified_values = fitted_values[identified_mask]
+        control_axis.scatter(
+            identified_positions,
+            identified_values,
+            s=52,
+            color=fitted_color,
+            edgecolors="white",
+            linewidths=0.8,
+            label="fitted (EEG-constrained)",
+            zorder=4,
+        )
+        fixed_mask = ~np.asarray(identified_mask, dtype=bool)
+        if fixed_mask.any():
+            control_axis.scatter(
+                x_positions[fixed_mask],
+                fitted_values[fixed_mask],
+                s=46,
+                color=fixed_color,
+                marker="x",
+                linewidths=1.5,
+                label="fixed at prior",
+                zorder=4,
+            )
+        for position, name, value in zip(x_positions, axis_names, fitted_values):
+            if name in identified:
+                control_axis.annotate(
+                    f"{value:.2f}",
+                    (position, value),
+                    xytext=(0.0, 8.0),
+                    textcoords="offset points",
+                    ha="center",
+                    va="bottom",
+                    fontsize=7.5,
+                    color=fitted_color,
+                    fontweight="bold",
+                )
+        control_axis.set_xticks(x_positions)
+        control_axis.set_xticklabels(axis_names, fontsize=9)
+        for tick_label, name in zip(
+            control_axis.get_xticklabels(), axis_names
+        ):
+            tick_label.set_color("#222222" if name in identified else "#999999")
+            if name in identified:
+                tick_label.set_fontweight("bold")
+        control_axis.set_ylim(-0.05, 1.16)
+        control_axis.set_yticks(np.linspace(0.0, 1.0, 5))
+        control_axis.set_ylabel("control value")
+        control_axis.grid(axis="y", alpha=0.22, linewidth=0.6)
+        control_axis.set_axisbelow(True)
+        control_axis.legend(
+            loc="best",
+            fontsize=7.5,
+            frameon=True,
+            framealpha=0.92,
+            edgecolor="#d0d0d0",
+        )
+        control_axis.set_title(
+            "Control vector: prior \u2192 fitted",
+            loc="left",
+            fontsize=10.5,
+            fontweight="bold",
+        )
+
     destination = Path(path)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    figure.savefig(destination, dpi=150)
+    figure.savefig(destination, dpi=170, bbox_inches="tight", pad_inches=0.12)
     plt.close(figure)
     return destination

@@ -212,8 +212,10 @@ PsiConnect and DMT and replaces this artifact with the three-drug fit.
 - per-feature diagnostic means and standard deviations;
 - the local identifiability scores.
 
-`outputs/fit/fit.png` shows the empirical and scaled simulated effect patterns
-for each drug.
+`outputs/fit/fit.png` has one two-panel row per drug: the left panel compares
+the empirical and scaled simulated effect patterns, and the right panel shows
+the prior-to-fitted control vector, distinguishing EEG-constrained axes from
+axes fixed at the prior.
 
 ## Reproduce
 
